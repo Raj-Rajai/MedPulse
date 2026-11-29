@@ -39,13 +39,15 @@ export class PortalSessionService {
                 created_at: now,
             },
         });
-        req.res?.cookie(cookieName(role), token, {
-            httpOnly: true,
-            sameSite: 'strict',
-            secure: process.env.NODE_ENV === 'production',
-            maxAge: lifetime,
-            path: '/api',
-        });
+        if (req.res && !req.res.headersSent) {
+            req.res.cookie(cookieName(role), token, {
+                httpOnly: true,
+                sameSite: 'strict',
+                secure: process.env.NODE_ENV === 'production',
+                maxAge: lifetime,
+                path: '/api',
+            });
+        }
     }
 
     async resolve(req: Request, role: PortalRole): Promise<number> {
@@ -67,7 +69,9 @@ export class PortalSessionService {
             try { origin = new URL(req.headers.origin).host; } catch { throw fail(403, 'Invalid request origin.'); }
             if (origin !== req.headers.host) throw fail(403, 'Cross-origin changes are not allowed.');
         }
-        req.res?.setHeader('Cache-Control', 'no-store, private');
+        if (req.res && !req.res.headersSent) {
+            req.res.setHeader('Cache-Control', 'no-store, private');
+        }
         return Number(session.actor_id);
     }
 
@@ -78,11 +82,13 @@ export class PortalSessionService {
                 where: { token_hash: hash(token), role },
             });
         }
-        req.res?.clearCookie(cookieName(role), {
-            httpOnly: true,
-            sameSite: 'strict',
-            secure: process.env.NODE_ENV === 'production',
-            path: '/api',
-        });
+        if (req.res && !req.res.headersSent) {
+            req.res.clearCookie(cookieName(role), {
+                httpOnly: true,
+                sameSite: 'strict',
+                secure: process.env.NODE_ENV === 'production',
+                path: '/api',
+            });
+        }
     }
 }

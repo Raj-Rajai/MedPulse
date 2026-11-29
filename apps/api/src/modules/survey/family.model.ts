@@ -1293,19 +1293,21 @@ export class FamilyModel {
         }
 
         const bmiSql = `
-            SELECT
-                CASE
-                    WHEN m.bmi < 18.5 THEN 'Underweight (< 18.5)'
-                    WHEN m.bmi BETWEEN 18.5 AND 22.9 THEN 'Normal (18.5 - 22.9)'
-                    WHEN m.bmi BETWEEN 23.0 AND 27.4 THEN 'Overweight (23.0 - 27.4)'
-                    WHEN m.bmi >= 27.5 THEN 'Obese (>= 27.5)'
-                    ELSE 'Unmeasured'
-                END AS category,
-                COUNT(*) AS count
-            FROM family_members m
-            JOIN families f ON m.family_id = f.id
-            ${whereSql} AND m.bmi IS NOT NULL
-            GROUP BY category
+            SELECT category, count FROM (
+                SELECT
+                    CASE
+                        WHEN m.bmi < 18.5 THEN 'Underweight (< 18.5)'
+                        WHEN m.bmi BETWEEN 18.5 AND 22.9 THEN 'Normal (18.5 - 22.9)'
+                        WHEN m.bmi BETWEEN 23.0 AND 27.4 THEN 'Overweight (23.0 - 27.4)'
+                        WHEN m.bmi >= 27.5 THEN 'Obese (>= 27.5)'
+                        ELSE 'Unmeasured'
+                    END AS category,
+                    COUNT(*) AS count
+                FROM family_members m
+                JOIN families f ON m.family_id = f.id
+                ${whereSql} AND m.bmi IS NOT NULL
+                GROUP BY category
+            ) bmi_grouped
             ORDER BY
                 CASE category
                     WHEN 'Underweight (< 18.5)' THEN 1
@@ -1317,22 +1319,24 @@ export class FamilyModel {
         `;
 
         const ncdAgeSql = `
-            SELECT
-                CASE
-                    WHEN m.age_years < 30 THEN '< 30 yrs'
-                    WHEN m.age_years BETWEEN 30 AND 44 THEN '30-44 yrs'
-                    WHEN m.age_years BETWEEN 45 AND 59 THEN '45-59 yrs'
-                    ELSE '60+ yrs'
-                END as age_bracket,
-                COUNT(*) as total,
-                SUM(CASE WHEN m.has_htn = 'Y' THEN 1 ELSE 0 END) as htn_count,
-                ROUND((SUM(CASE WHEN m.has_htn = 'Y' THEN 1.0 ELSE 0 END)::numeric / NULLIF(COUNT(*), 0)) * 100, 1) as htn_pct,
-                SUM(CASE WHEN m.has_dm = 'Y' THEN 1 ELSE 0 END) as dm_count,
-                ROUND((SUM(CASE WHEN m.has_dm = 'Y' THEN 1.0 ELSE 0 END)::numeric / NULLIF(COUNT(*), 0)) * 100, 1) as dm_pct
-            FROM family_members m
-            JOIN families f ON m.family_id = f.id
-            ${whereSql}
-            GROUP BY age_bracket
+            SELECT age_bracket, total, htn_count, htn_pct, dm_count, dm_pct FROM (
+                SELECT
+                    CASE
+                        WHEN m.age_years < 30 THEN '< 30 yrs'
+                        WHEN m.age_years BETWEEN 30 AND 44 THEN '30-44 yrs'
+                        WHEN m.age_years BETWEEN 45 AND 59 THEN '45-59 yrs'
+                        ELSE '60+ yrs'
+                    END AS age_bracket,
+                    COUNT(*) AS total,
+                    SUM(CASE WHEN m.has_htn = 'Y' THEN 1 ELSE 0 END) AS htn_count,
+                    ROUND((SUM(CASE WHEN m.has_htn = 'Y' THEN 1.0 ELSE 0 END)::numeric / NULLIF(COUNT(*), 0)) * 100, 1) AS htn_pct,
+                    SUM(CASE WHEN m.has_dm = 'Y' THEN 1 ELSE 0 END) AS dm_count,
+                    ROUND((SUM(CASE WHEN m.has_dm = 'Y' THEN 1.0 ELSE 0 END)::numeric / NULLIF(COUNT(*), 0)) * 100, 1) AS dm_pct
+                FROM family_members m
+                JOIN families f ON m.family_id = f.id
+                ${whereSql}
+                GROUP BY age_bracket
+            ) age_grouped
             ORDER BY
                 CASE age_bracket
                     WHEN '< 30 yrs' THEN 1
@@ -1343,19 +1347,21 @@ export class FamilyModel {
         `;
 
         const bpSql = `
-            SELECT
-                CASE
-                    WHEN m.sbp < 120 AND m.dbp < 80 THEN 'Normal (<120/80)'
-                    WHEN (m.sbp BETWEEN 120 AND 139) OR (m.dbp BETWEEN 80 AND 89) THEN 'Pre-HTN (120-139/80-89)'
-                    WHEN (m.sbp BETWEEN 140 AND 159) OR (m.dbp BETWEEN 90 AND 99) THEN 'Stage 1 HTN (140-159/90-99)'
-                    WHEN m.sbp >= 160 OR m.dbp >= 100 THEN 'Stage 2 HTN (>=160/100)'
-                    ELSE 'Unmeasured'
-                END as category,
-                COUNT(*) as count
-            FROM family_members m
-            JOIN families f ON m.family_id = f.id
-            ${whereSql} AND m.sbp IS NOT NULL AND m.dbp IS NOT NULL
-            GROUP BY category
+            SELECT category, count FROM (
+                SELECT
+                    CASE
+                        WHEN m.sbp < 120 AND m.dbp < 80 THEN 'Normal (<120/80)'
+                        WHEN (m.sbp BETWEEN 120 AND 139) OR (m.dbp BETWEEN 80 AND 89) THEN 'Pre-HTN (120-139/80-89)'
+                        WHEN (m.sbp BETWEEN 140 AND 159) OR (m.dbp BETWEEN 90 AND 99) THEN 'Stage 1 HTN (140-159/90-99)'
+                        WHEN m.sbp >= 160 OR m.dbp >= 100 THEN 'Stage 2 HTN (>=160/100)'
+                        ELSE 'Unmeasured'
+                    END AS category,
+                    COUNT(*) AS count
+                FROM family_members m
+                JOIN families f ON m.family_id = f.id
+                ${whereSql} AND m.sbp IS NOT NULL AND m.dbp IS NOT NULL
+                GROUP BY category
+            ) bp_grouped
             ORDER BY
                 CASE category
                     WHEN 'Normal (<120/80)' THEN 1

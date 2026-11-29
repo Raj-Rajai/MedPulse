@@ -18,7 +18,7 @@ export function Sidebar({ tab, open, onToggle, onTab, badge }: { tab: TabId; ope
     return (
         <aside className={`sidebar${open ? ' open' : ''}`} id="sidebar">
             <div className="sidebar-header">
-                <a href="/" className="sidebar-logo" title={t('MedPulse Health Portal')}>
+                <a href="#overview" onClick={(e) => go(e, 'overview')} className="sidebar-logo" title={t('MedPulse Health Portal')}>
                     <div className="logo-icon">
                         <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.3" strokeLinecap="round" strokeLinejoin="round"><path d="M22 12h-4l-3 9L9 3l-3 9H2" /></svg>
                     </div>

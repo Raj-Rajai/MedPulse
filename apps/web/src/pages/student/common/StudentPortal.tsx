@@ -36,12 +36,12 @@ export function getBasePrefix(): string {
 export function getRouteFromPath(path: string): StudentRoute | null {
     const clean = path.toLowerCase();
     if (clean.includes('family-manage') || clean.includes('families')) return 'families';
-    if (clean.includes('profile')) return 'profile';
+    if (clean.includes('profile') || clean.endsWith('/student') || clean.endsWith('/student/')) return 'profile';
     if (clean.includes('schedule')) return 'schedule';
     if (clean.includes('exam')) return 'exams';
     if (clean.includes('entry')) return 'entry';
     if (clean.includes('analytics')) return 'analytics';
-    if (clean.includes('index') || clean.endsWith('/student') || clean.endsWith('/student/') || clean === '/' || clean.includes('home')) return 'home';
+    if (clean.includes('index') || clean === '/' || clean.includes('home')) return 'home';
     return null;
 }
 

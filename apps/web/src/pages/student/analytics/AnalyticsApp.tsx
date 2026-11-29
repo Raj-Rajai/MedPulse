@@ -239,7 +239,8 @@ export function AnalyticsApp() {
         if (f.familyId !== 'all') params.append('familyId', f.familyId);
         try {
             const res = await fetch(`/api/analytics/charts?${params.toString()}`);
-            const d = (await res.json()) as AnalyticsData;
+            const d = (await res.json()) as AnalyticsData & { error?: string };
+            if (!res.ok) throw new Error(d.error || `Failed to load analytics (HTTP ${res.status})`);
             dataRef.current = d;
             const list = d.memberList || [];
             membersRef.current = list;
@@ -259,7 +260,9 @@ export function AnalyticsApp() {
             try {
                 const res = await fetch('/api/families');
                 const list = (await res.json()) as FamilyOpt[];
-                setFamilies(list);
+                if (res.ok && Array.isArray(list)) {
+                    setFamilies(list);
+                }
             } catch (err) {
                 console.error('Error loading families for filter:', err);
             }
@@ -367,7 +370,8 @@ export function AnalyticsApp() {
         setAudit({ id: reportId, status: 'loading', cols: audit?.cols });
         try {
             const res = await fetch(`/api/analytics/report/${reportId}`);
-            const result = (await res.json()) as { data?: Record<string, unknown>[] };
+            const result = (await res.json()) as { data?: Record<string, unknown>[]; error?: string };
+            if (!res.ok) throw new Error(result.error || `Failed to load report (HTTP ${res.status})`);
             const rows = result.data || [];
             if (rows.length === 0) {
                 setAudit((a) => ({ id: reportId, status: 'empty', cols: a?.cols }));

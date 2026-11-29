@@ -108,7 +108,8 @@ export function EntryApp() {
         setStripScroll((s) => ({ id, n: (s?.n || 0) + 1 }));
         try {
             const res = await fetch(`/api/families/${id}`);
-            const data = (await res.json()) as FamilyDetail;
+            const data = (await res.json()) as FamilyDetail & { error?: string };
+            if (!res.ok) throw new Error(data.error || 'Error loading family record');
             familyDataRef.current = data;
             setFamilyData(data);
 
@@ -134,11 +135,13 @@ export function EntryApp() {
         return runWhenActive(async () => {
             try {
                 const res = await fetch('/api/families');
-                const list = (await res.json()) as FamilySummary[];
-                if (!list || list.length === 0) {
+                const list = (await res.json()) as FamilySummary[] & { error?: string };
+                if (!res.ok || !Array.isArray(list)) {
+                    throw new Error((list as { error?: string })?.error || 'Failed to load families');
+                }
+                if (list.length === 0) {
                     setLoadState('empty');
                 } else {
-                    if (!Array.isArray(list)) throw new TypeError('allFamilies.map is not a function');
                     familiesRef.current = list;
                     setFamilies(list);
                     setLoadState('list');
@@ -325,8 +328,7 @@ export function EntryApp() {
                         </p>
                     </div>
                     <div style={{ display: 'flex', gap: '0.5rem', flexWrap: 'wrap' }}>
-                        <a href="/family-manage.html" className="btn btn-secondary">👥 Families</a>
-                        <a href="/member-manage.html" className="btn btn-secondary">👤 Members</a>
+                        <a href="/family-manage.html" className="btn btn-secondary">👥 Families &amp; Members</a>
                     </div>
                 </div>
 

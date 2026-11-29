@@ -76,6 +76,7 @@ export const clearHospitalAdmin = () => localStorage.removeItem(KEYS.hospital);
 
 async function endSession(role: string, redirect: string): Promise<void> {
     try { await fetch(`/api/session/${role}/logout`, { method: 'POST', credentials: 'same-origin', cache: 'no-store' }); }
+    catch { /* ignore network errors during logout */ }
     finally { window.location.replace(redirect); }
 }
 

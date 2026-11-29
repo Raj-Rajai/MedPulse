@@ -81,11 +81,11 @@ export function NotFoundApp() {
     };
 
     const handleLogout = () => {
-        if (isAdmin) logoutAdmin();
+        if (user) logout();
+        else if (isAdmin) logoutAdmin();
         else if (isHosp) logoutHospitalAdmin();
         else if (isPat) logoutPatient();
-        else logout();
-        window.location.href = '/login.html';
+        else window.location.href = '/login.html';
     };
 
     let primaryDestination = {

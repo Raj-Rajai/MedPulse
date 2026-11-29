@@ -23,15 +23,16 @@ export function readAuthUser(): StudentSession | null {
     return MedPulseAuth.getUser() || readStoredUser();
 }
 
-/** remove + go to login (profile / family-manage / index). */
+/** remove + revoke server cookie + go to login (profile / family-manage / index). */
 export function logoutToLogin(): void {
-    localStorage.removeItem('medpulse_user');
-    window.location.href = '/login.html';
+    MedPulseAuth.logout();
 }
-/** remove + reload (entry / analytics). */
+/** remove + revoke server cookie + reload (entry / analytics). */
 export function logoutReload(): void {
     localStorage.removeItem('medpulse_user');
-    window.location.reload();
+    fetch('/api/session/student/logout', { method: 'POST', credentials: 'same-origin', cache: 'no-store' })
+        .catch(() => {})
+        .finally(() => window.location.reload());
 }
 
 function PersonIcon() {

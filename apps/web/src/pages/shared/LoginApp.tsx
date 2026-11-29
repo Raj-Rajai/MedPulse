@@ -51,7 +51,7 @@ const ARROW = '→';
 function modeFromUrl(): AuthMode {
     const hash = window.location.hash;
     const params = new URLSearchParams(window.location.search);
-    if (hash === '#admin' || params.get('admin') === '1' || hash === '#register' || params.get('mode') === 'register') return 'admin';
+    if (hash === '#admin' || params.get('admin') === '1') return 'admin';
     if (hash === '#patient' || params.get('patient') === '1') return 'patient';
     if (hash === '#hospital' || params.get('hospital') === '1') return 'hospital';
     return 'login';
@@ -303,8 +303,12 @@ export function LoginApp() {
         }, 1000);
     };
 
-    /** Go back from OTP screen to login form */
+    /** Go back from OTP screen to login form (and revoke pending server cookie) */
     const handleOtpBack = () => {
+        if (otpPending) {
+            const portalRole = otpPending.role === 'login' ? 'student' : otpPending.role;
+            fetch(`/api/session/${portalRole}/logout`, { method: 'POST', credentials: 'same-origin', cache: 'no-store' }).catch(() => {});
+        }
         hideAlerts();
         setOtpPending(null);
         setOtpDigits(['', '', '', '', '', '']);

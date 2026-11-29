@@ -263,7 +263,11 @@ export class AdminController {
             await this.exports.generateFacultyAuditPdfStream(res);
         } catch (err) {
             console.error('Faculty Audit PDF Error:', err);
-            res.status(500).json({ error: 'Failed to generate Audit PDF: ' + err.message });
+            if (!res.headersSent) {
+                res.status(500).json({ error: 'Failed to generate Audit PDF: ' + err.message });
+            } else {
+                res.end();
+            }
         }
     }
 

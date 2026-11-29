@@ -39,6 +39,13 @@ export async function seedRoll235(db: Db, campaigns: CampaignDispatcher) {
         VALUES (1, 'SAL Institute of Medical Sciences & Hospital', 'SAL-01', 'Ahmedabad', 'Gujarat')
         ON CONFLICT (id) DO NOTHING
     `);
+    await db.execute(`
+        SELECT setval(
+            pg_get_serial_sequence('colleges', 'id'),
+            COALESCE((SELECT MAX(id) FROM colleges), 1),
+            (SELECT COUNT(*) > 0 FROM colleges)
+        )
+    `);
 
     // Ensure Student 1 (Roll 235 - Dhruv Patel) exists
     let student: any = await db.queryOne("SELECT * FROM students WHERE roll_number = '235'");
@@ -476,10 +483,20 @@ for (const item of followUpsToSeed) {
     try {
         const campCount = await db.queryOne('SELECT COUNT(*) as count FROM campaigns');
         if (!campCount || campCount.count === 0) {
+            const adminRow = await db.queryOne('SELECT id FROM admins ORDER BY id ASC LIMIT 1');
+            const createdByAdminId = adminRow ? Number(adminRow.id) : null;
+            await db.execute(
+                `INSERT INTO campaigns (id, title, keyword, description, college_id, created_by_admin_id, event_date, venue, status)
+                 VALUES (1, 'Statewide Hypertension & Cardiovascular Wellness Drive', 'HTN', 'Comprehensive blood pressure screening, free antihypertensive medication review, and dietary sodium restriction counseling led by medical faculty and clinical cadets.', 1, $1, '2026-10-15', 'RHTC Community Health Center, Field Wing B', 'Active')
+                 ON CONFLICT (id) DO NOTHING`,
+                createdByAdminId,
+            );
             await db.execute(`
-                INSERT INTO campaigns (id, title, keyword, description, college_id, created_by_admin_id, event_date, venue, status)
-                VALUES (1, 'Statewide Hypertension & Cardiovascular Wellness Drive', 'HTN', 'Comprehensive blood pressure screening, free antihypertensive medication review, and dietary sodium restriction counseling led by medical faculty and clinical cadets.', 1, 1, '2026-10-15', 'RHTC Community Health Center, Field Wing B', 'Active')
-                ON CONFLICT (id) DO NOTHING
+                SELECT setval(
+                    pg_get_serial_sequence('campaigns', 'id'),
+                    COALESCE((SELECT MAX(id) FROM campaigns), 1),
+                    (SELECT COUNT(*) > 0 FROM campaigns)
+                )
             `);
 
             await campaigns.dispatchCampaign(1);

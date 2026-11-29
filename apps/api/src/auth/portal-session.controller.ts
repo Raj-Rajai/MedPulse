@@ -8,9 +8,9 @@ export class PortalSessionController {
     constructor(private readonly sessions: PortalSessionService) {}
     @Post(':role/logout')
     @HttpCode(200)
-    logout(@Req() req: Request, @Param('role') role: PortalRole) {
+    async logout(@Req() req: Request, @Param('role') role: PortalRole) {
         if (!['student', 'admin', 'patient', 'hospital'].includes(role)) throw fail(400, 'Invalid portal');
-        this.sessions.revoke(req, role);
+        await this.sessions.revoke(req, role);
         return { success: true };
     }
 }

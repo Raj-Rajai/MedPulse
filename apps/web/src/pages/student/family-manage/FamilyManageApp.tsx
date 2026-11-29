@@ -231,11 +231,13 @@ export function FamilyManageApp() {
         setEffectTick((t) => t + 1);
         try {
             const res = await fetch(`/api/members/${memberId}`);
-            const data = (await res.json()) as MemberDetail;
+            const data = (await res.json()) as MemberDetail & { error?: string };
+            if (!res.ok) throw new Error(data.error || 'Could not load member details');
             memberDataRef.current = data;
             setMemberData(data);
         } catch (err) {
             console.error('Error fetching member:', err);
+            showToast(errMsg(err), 'error');
         }
     }, []);
 
@@ -767,8 +769,8 @@ export function FamilyManageApp() {
             if (!res.ok) throw new Error(data.error || 'Failed to update member');
             showToast('Member profile updated', 'success');
             setEmOpen(false);
-            await selectFamily(selectedFamilyIdRef.current as number);
-            selectMember(selectedMemberIdRef.current as unknown as number);
+            const editedMemberId = selectedMemberIdRef.current;
+            await selectFamily(selectedFamilyIdRef.current as number, editedMemberId);
         } catch (err) {
             showToast(errMsg(err), 'error');
         } finally {

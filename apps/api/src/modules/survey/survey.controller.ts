@@ -547,7 +547,11 @@ export class SurveyController {
             await this.exporter.generatePdfStream(req.studentId, res);
         } catch (err) {
             console.error('PDF Export Error:', err);
-            res.status(500).json({ error: 'Failed to generate PDF report: ' + err.message });
+            if (!res.headersSent) {
+                res.status(500).json({ error: 'Failed to generate PDF report: ' + err.message });
+            } else {
+                res.end();
+            }
         }
     }
 

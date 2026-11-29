@@ -801,6 +801,17 @@ export class ExportService {
      * Generate Master Faculty Surveillance & Audit PDF Report
      */
     async generateFacultyAuditPdfStream(res: NodeJS.WritableStream): Promise<void> {
+        // Fetch aggregate stats before piping PDF stream so DB errors don't trigger ERR_HTTP_HEADERS_SENT
+        const [sRow, fRow, mRow, fuRow, htnRow, dmRow, anRow] = await Promise.all([
+            this.db.queryOne('SELECT COUNT(*) as c FROM students'),
+            this.db.queryOne('SELECT COUNT(*) as c FROM families'),
+            this.db.queryOne('SELECT COUNT(*) as c FROM family_members'),
+            this.db.queryOne('SELECT COUNT(*) as c FROM follow_ups'),
+            this.db.queryOne("SELECT COUNT(*) as c FROM family_members WHERE has_htn = 'Y'"),
+            this.db.queryOne("SELECT COUNT(*) as c FROM family_members WHERE has_dm = 'Y'"),
+            this.db.queryOne("SELECT COUNT(*) as c FROM family_members WHERE has_anaemia = 'Y'"),
+        ]);
+
         const doc = new PDFDocument({
             size: 'A4',
             layout: 'landscape',
@@ -835,16 +846,6 @@ export class ExportService {
         doc.fontSize(7.5).font('Helvetica').fillColor(textMuted)
             .text('Status: Official Academic Record', contentWidth - 100, 52, { width: 120, align: 'right' });
 
-        // Aggregate Stats Query
-        const [sRow, fRow, mRow, fuRow, htnRow, dmRow, anRow] = await Promise.all([
-            this.db.queryOne('SELECT COUNT(*) as c FROM students'),
-            this.db.queryOne('SELECT COUNT(*) as c FROM families'),
-            this.db.queryOne('SELECT COUNT(*) as c FROM family_members'),
-            this.db.queryOne('SELECT COUNT(*) as c FROM follow_ups'),
-            this.db.queryOne("SELECT COUNT(*) as c FROM family_members WHERE has_htn = 'Y'"),
-            this.db.queryOne("SELECT COUNT(*) as c FROM family_members WHERE has_dm = 'Y'"),
-            this.db.queryOne("SELECT COUNT(*) as c FROM family_members WHERE has_anaemia = 'Y'"),
-        ]);
         const totalStudents = sRow?.c || 0;
         const totalFamilies = fRow?.c || 0;
         const totalMembers = mRow?.c || 0;

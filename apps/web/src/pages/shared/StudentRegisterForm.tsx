@@ -130,11 +130,6 @@ export function StudentRegisterForm({
         const standalone: boolean = variant === 'register';
         setBusy(true);
         try {
-            if (standalone) {
-                // The original register.html built the request body from an undeclared `unit`
-                // variable, so every submit failed here with this ReferenceError before any request.
-                throw new ReferenceError('unit is not defined');
-            }
             const res = await fetch('/api/auth/register', {
                 method: 'POST',
                 headers: { 'Content-Type': 'application/json' },

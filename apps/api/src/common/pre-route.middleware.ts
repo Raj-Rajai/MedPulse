@@ -24,19 +24,19 @@ export function apiPreRouteMiddleware(app: INestApplication) {
         if (isFieldWrite(req.method, req.path)) {
             try {
                 await auth.authenticateStudent(req);
+                const area = await geofence.getAreaForStudent(req.student);
+                if (!area || area.enabled !== false) {
+                    let location;
+                    try {
+                        location = JSON.parse(req.get('X-Field-Location') || 'null');
+                    } catch {
+                        location = null;
+                    }
+                    const error = checkLocation(area, location);
+                    if (error) return res.status(403).json({ error, code: 'LOCATION_REQUIRED' });
+                }
             } catch (err) {
                 return send(res, err, next);
-            }
-            const area = await geofence.getAreaForStudent(req.student);
-            if (!area || area.enabled !== false) {
-                let location;
-                try {
-                    location = JSON.parse(req.get('X-Field-Location') || 'null');
-                } catch {
-                    location = null;
-                }
-                const error = checkLocation(area, location);
-                if (error) return res.status(403).json({ error, code: 'LOCATION_REQUIRED' });
             }
         }
 
