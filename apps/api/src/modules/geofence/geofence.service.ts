@@ -256,13 +256,13 @@ export class GeofenceService implements OnModuleInit {
     }
 
     async assignStudents(yearId: number | null, studentIds: number[]): Promise<number> {
-        return this.db.inTransaction(async (tx) => {
-            let total = 0;
-            for (const sid of studentIds) {
-                const res = await tx.execute('UPDATE students SET academic_year_id = $1 WHERE id = $2', yearId, Number(sid));
-                total += res.changes;
-            }
-            return total;
-        });
+        const cleanIds = studentIds.map(Number).filter((n) => Number.isInteger(n) && n > 0);
+        if (cleanIds.length === 0) return 0;
+        const res = await this.db.execute(
+            'UPDATE students SET academic_year_id = $1 WHERE id = ANY($2::int[])',
+            yearId,
+            cleanIds,
+        );
+        return res.changes;
     }
 }

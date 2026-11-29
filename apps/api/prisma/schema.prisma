@@ -101,6 +101,8 @@ model Student {
   attendance_cluster_members AttendanceClusterMember[]
   attendance_cluster_events  AttendanceClusterEvent[]
 
+  @@index([college_id], map: "idx_students_college")
+  @@index([academic_year_id], map: "idx_students_academic_year")
   @@index([referral_code], map: "idx_students_referral")
   @@index([roll_number], map: "idx_students_roll")
   @@map("students")
@@ -259,6 +261,7 @@ model FollowUp {
 
   @@index([visit_date], map: "idx_followups_date")
   @@index([member_id], map: "idx_followups_member")
+  @@index([student_id], map: "idx_followups_student")
   @@map("follow_ups")
 }
 
@@ -310,6 +313,7 @@ model HealthCondition {
 
   member FamilyMember @relation(fields: [member_id], references: [id], onDelete: Cascade)
 
+  @@index([member_id], map: "idx_health_conditions_member")
   @@map("health_conditions")
 }
 
@@ -513,6 +517,8 @@ model Patient {
   record_corrections         PatientRecordCorrection[]
 
   @@index([family_member_id], map: "idx_patients_member")
+  @@index([family_id], map: "idx_patients_family")
+  @@index([hospital_id, model_type], map: "idx_patients_hospital_model")
   @@index([model_type], map: "idx_patients_model")
   @@index([phone], map: "idx_patients_phone")
   @@index([student_id], map: "idx_patients_student")
@@ -800,6 +806,7 @@ model AttendanceClusterMember {
   student Student           @relation(fields: [student_id], references: [id], onDelete: Cascade)
 
   @@id([cluster_id, student_id])
+  @@index([student_id], map: "idx_cluster_members_student")
   @@map("attendance_cluster_members")
 }
 
@@ -814,6 +821,7 @@ model AttendanceClusterEvent {
   cluster AttendanceCluster @relation(fields: [cluster_id], references: [id], onDelete: Cascade)
   student Student?          @relation(fields: [student_id], references: [id], onDelete: SetNull)
 
+  @@index([cluster_id, student_id], map: "idx_cluster_events_cluster_student")
   @@map("attendance_cluster_events")
 }
 
@@ -847,6 +855,7 @@ model PortalSession {
   expires_at BigInt
   created_at BigInt
 
+  @@index([expires_at], map: "idx_portal_sessions_expires")
   @@map("portal_sessions")
 }
 
@@ -869,6 +878,9 @@ model PatientRecordAccess {
   reviewer        HospitalAdmin? @relation(fields: [reviewed_by], references: [id], onDelete: SetNull)
 
   @@index([member_id, grantee_patient_id, status], map: "patient_access_lookup")
+  @@index([owner_patient_id], map: "idx_patient_access_owner")
+  @@index([grantee_patient_id], map: "idx_patient_access_grantee")
+  @@index([kind, status], map: "idx_patient_access_kind_status")
   @@map("patient_record_access")
 }
 
@@ -890,6 +902,8 @@ model PatientRecordCorrection {
   hospital Hospital?      @relation(fields: [hospital_id], references: [id], onDelete: SetNull)
   reviewer HospitalAdmin? @relation(fields: [reviewed_by], references: [id], onDelete: SetNull)
 
+  @@index([patient_id], map: "idx_patient_corrections_patient")
+  @@index([hospital_id, status], map: "idx_patient_corrections_hospital_status")
   @@map("patient_record_corrections")
 }
 

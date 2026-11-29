@@ -41,6 +41,7 @@ export class AuthService {
     }
 
     async authenticateStudent(req: Request): Promise<void> {
+        if (req.student && req.studentId) return;
         const id = await this.sessions.resolve(req, 'student');
         const student = await this.db.queryOne(`${STUDENT_SELECT} WHERE s.id = $1`, Number(id));
         if (!student || student.status === 'Inactive') throw fail(401, 'Student account unavailable.');
@@ -50,6 +51,7 @@ export class AuthService {
     }
 
     async authenticateAdmin(req: Request): Promise<void> {
+        if (req.admin && req.adminId) return;
         const id = await this.sessions.resolve(req, 'admin');
         const admin = await this.db.queryOne('SELECT * FROM admins WHERE id = $1', Number(id));
         if (!admin || admin.status === 'Inactive') throw fail(401, 'Admin account unavailable.');
@@ -58,6 +60,7 @@ export class AuthService {
     }
 
     async authenticatePatient(req: Request): Promise<void> {
+        if (req.patient && req.patientId) return;
         const id = await this.sessions.resolve(req, 'patient');
         const patient = await this.db.queryOne(`${PATIENT_SELECT} WHERE p.id = $1 AND p.status = 'Active'`, Number(id));
         if (!patient) throw fail(401, 'Patient account unavailable.');
@@ -66,6 +69,7 @@ export class AuthService {
     }
 
     async authenticateHospitalAdmin(req: Request): Promise<void> {
+        if (req.hospitalAdmin && req.hospitalId) return;
         const id = await this.sessions.resolve(req, 'hospital');
         const admin = await this.db.queryOne(`
             SELECT ha.*, h.name AS hospital_name, h.code AS hospital_code, h.type AS hospital_type,

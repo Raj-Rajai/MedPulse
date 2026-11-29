@@ -29,30 +29,50 @@ function useReadGate(open: boolean, key: string) {
     const [readToEnd, setReadToEnd] = useState(false);
     const [agreed, setAgreed] = useState(false);
     const nodeRef = useRef<HTMLDivElement | null>(null);
+    const readToEndRef = useRef(false);
+    const rafRef = useRef<number | null>(null);
 
-    const check = useCallback(() => {
+    const checkNow = useCallback(() => {
+        rafRef.current = null;
+        if (readToEndRef.current) return;
         const el = nodeRef.current;
-        if (el && el.scrollTop + el.clientHeight >= el.scrollHeight - 8) setReadToEnd(true);
+        if (el && el.scrollTop + el.clientHeight >= el.scrollHeight - 8) {
+            readToEndRef.current = true;
+            setReadToEnd(true);
+        }
     }, []);
+
+    const scheduleCheck = useCallback(() => {
+        if (readToEndRef.current || rafRef.current !== null) return;
+        rafRef.current = requestAnimationFrame(checkNow);
+    }, [checkNow]);
 
     // Start over each time a notice opens.
     useEffect(() => {
         if (!open) return;
+        readToEndRef.current = false;
         setReadToEnd(false);
         setAgreed(false);
     }, [open, key]);
 
     useEffect(() => {
-        window.addEventListener('resize', check);
-        return () => window.removeEventListener('resize', check);
-    }, [check]);
+        if (!open) return;
+        window.addEventListener('resize', scheduleCheck, { passive: true });
+        return () => {
+            window.removeEventListener('resize', scheduleCheck);
+            if (rafRef.current !== null) {
+                cancelAnimationFrame(rafRef.current);
+                rafRef.current = null;
+            }
+        };
+    }, [open, scheduleCheck]);
 
     const bodyRef = useCallback((el: HTMLDivElement | null) => {
         nodeRef.current = el;
-        if (el) requestAnimationFrame(check);
-    }, [check]);
+        if (el) scheduleCheck();
+    }, [scheduleCheck]);
 
-    return { bodyRef, onScroll: check, readToEnd, agreed, setAgreed };
+    return { bodyRef, onScroll: scheduleCheck, readToEnd, agreed, setAgreed };
 }
 
 function AckCheckbox({ gate, label }: { gate: ReturnType<typeof useReadGate>; label: string }) {

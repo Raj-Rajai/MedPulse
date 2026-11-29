@@ -144,7 +144,8 @@ function open(el: HTMLInputElement): void {
     pop.className = 'mp-dp';
     pop.setAttribute('role', 'dialog');
     pop.setAttribute('aria-label', 'Choose date');
-    const accent = getComputedStyle(el).getPropertyValue('--accent').trim() || getComputedStyle(el).getPropertyValue('--teal').trim();
+    const cs = getComputedStyle(el);
+    const accent = cs.getPropertyValue('--accent').trim() || cs.getPropertyValue('--teal').trim();
     if (accent) pop.style.setProperty('--mp-dp-accent', accent);
     pop.addEventListener('click', onPopClick);
     pop.addEventListener('keydown', onPopKey);
@@ -247,8 +248,16 @@ export function installDatePicker(): void {
         if (pop.contains(t) || t === input) return;
         close(false);
     }, true);
-    window.addEventListener('resize', () => place());
+    let placeRaf: number | null = null;
+    const schedulePlace = () => {
+        if (!pop || placeRaf !== null) return;
+        placeRaf = requestAnimationFrame(() => {
+            placeRaf = null;
+            place();
+        });
+    };
+    window.addEventListener('resize', schedulePlace, { passive: true });
     window.addEventListener('scroll', (e) => {
-        if (pop && !pop.contains(e.target as Node)) place();
-    }, true);
+        if (pop && !pop.contains(e.target as Node)) schedulePlace();
+    }, { capture: true, passive: true });
 }

@@ -57,7 +57,9 @@ function AdminConsole() {
 
     useEffect(() => {
         if (activeTab === 'households' && prevTabRef.current !== 'households') {
-            setHouseholdNoticeOpen(true);
+            if (sessionStorage.getItem('medpulse_admin_households_noticed') !== '1') {
+                setHouseholdNoticeOpen(true);
+            }
         }
         prevTabRef.current = activeTab;
     }, [activeTab]);
@@ -87,11 +89,11 @@ function AdminConsole() {
         setHeading(TAB_HEADERS[tab]!);
         setSwitches((n) => n + 1);
 
-        if (tab === 'overview') { overview.load(); cadets.load(); academic.load(); }
-        else if (tab === 'students') { cadets.load(); academic.load(); }
-        else if (tab === 'config') academic.load();
+        if (tab === 'overview' && !overview.stats) { overview.load(); }
+        else if (tab === 'students' && !cadets.all) { cadets.load(); }
+        else if (tab === 'config' && !academic.years) { academic.load(); }
         else if (tab === 'households' || tab === 'campaigns') setSignals((s) => ({ ...s, [tab]: s[tab] + 1 }));
-    }, [overview.load, cadets.load, academic.load]);
+    }, [overview.stats, overview.load, cadets.all, cadets.load, academic.years, academic.load]);
 
     // Keep the sidebar glider on the active link after every switch.
     useEffect(() => {
@@ -140,21 +142,33 @@ function AdminConsole() {
             <main className="main-content">
                 <AdminHeader heading={heading} />
 
-                <OverviewSection active={activeTab === 'overview'} stats={overview.stats} cadets={cadets.all} years={academic.years} onOpen={switchTab} />
-                <StudentsSection
-                    active={activeTab === 'students'} all={cadets.all} years={academic.years} actions={cadetActions} onAdd={() => addStudent.show(true)} onChanged={reloadAcademic}
-                    exports={exports} onRefresh={() => switchTab('students')} showToast={showToast}
-                />
-                <HouseholdsSection active={activeTab === 'households'} loadSignal={signals.households} cadets={cadets.all} />
-                <CampaignsSection active={activeTab === 'campaigns'} loadSignal={signals.campaigns} onOpenRoster={(c) => roster.show(c)} />
-                <ExportsSection active={activeTab === 'exports'} exports={exports} />
-                <AdminConfigSection
-                    active={activeTab === 'config'}
-                    years={academic.years}
-                    defaultArea={academic.defaultArea}
-                    locationBindingEnabled={academic.enabled}
-                    onChanged={reloadAcademic}
-                />
+                {activeTab === 'overview' && (
+                    <OverviewSection active stats={overview.stats} cadets={cadets.all} years={academic.years} onOpen={switchTab} />
+                )}
+                {activeTab === 'students' && (
+                    <StudentsSection
+                        active all={cadets.all} years={academic.years} actions={cadetActions} onAdd={() => addStudent.show(true)} onChanged={reloadAcademic}
+                        exports={exports} onRefresh={() => { cadets.load(); academic.load(); }} showToast={showToast}
+                    />
+                )}
+                {activeTab === 'households' && (
+                    <HouseholdsSection active loadSignal={signals.households} cadets={cadets.all} />
+                )}
+                {activeTab === 'campaigns' && (
+                    <CampaignsSection active loadSignal={signals.campaigns} onOpenRoster={(c) => roster.show(c)} />
+                )}
+                {activeTab === 'exports' && (
+                    <ExportsSection active exports={exports} />
+                )}
+                {activeTab === 'config' && (
+                    <AdminConfigSection
+                        active
+                        years={academic.years}
+                        defaultArea={academic.defaultArea}
+                        locationBindingEnabled={academic.enabled}
+                        onChanged={reloadAcademic}
+                    />
+                )}
             </main>
 
             {/* MODALS */}
@@ -163,16 +177,21 @@ function AdminConsole() {
             <ResetPinModal modal={resetPin} />
             <InspectCadetModal modal={inspect} />
             <CampaignRosterModal modal={roster} />
-            <ConfidentialityNoticeModal
-                type="SENSITIVE_HOUSEHOLD"
-                context="GLOBAL_HOUSEHOLD"
-                open={householdNoticeOpen}
-                onContinue={() => setHouseholdNoticeOpen(false)}
-                onClose={() => {
-                    setHouseholdNoticeOpen(false);
-                    switchTab('overview');
-                }}
-            />
+            {householdNoticeOpen && (
+                <ConfidentialityNoticeModal
+                    type="SENSITIVE_HOUSEHOLD"
+                    context="GLOBAL_HOUSEHOLD"
+                    open={householdNoticeOpen}
+                    onContinue={() => {
+                        sessionStorage.setItem('medpulse_admin_households_noticed', '1');
+                        setHouseholdNoticeOpen(false);
+                    }}
+                    onClose={() => {
+                        setHouseholdNoticeOpen(false);
+                        switchTab('overview');
+                    }}
+                />
+            )}
         </>
     );
 }

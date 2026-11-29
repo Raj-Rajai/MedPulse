@@ -3,6 +3,7 @@ import { NestFactory } from '@nestjs/core';
 import type { NestExpressApplication } from '@nestjs/platform-express';
 import express from 'express';
 import type { Express, NextFunction, Request, Response } from 'express';
+import compression from 'compression';
 import { AppModule } from './app.module';
 import { ApiExceptionFilter } from './common/api-exception.filter';
 import { JsonExpressAdapter } from './common/json-express.adapter';
@@ -15,6 +16,9 @@ export async function createApp(): Promise<NestExpressApplication> {
         bodyParser: false,
         logger: ['error', 'warn'],
     });
+
+    // Compress JSON/CSV/HTML/JS/CSS responses (65-80% smaller wire transfer)
+    server.use(compression({ threshold: 1024 }));
 
     // Request body parsers (same as the original server.js)
     app.use(express.json());

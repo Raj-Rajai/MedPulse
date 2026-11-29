@@ -2,7 +2,7 @@
  * student/analytics.html: epidemiological dashboard (KPIs, eight Chart.js charts, cohort drilldown, SQL audit reports).
  */
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
-import Chart from 'chart.js/auto';
+import Chart from '../../../shared/chart';
 import { readStoredUser } from '../common/badges';
 import { runWhenActive } from '../common/utils';
 import { AUDIT_META, type AuditId } from './audit';

@@ -76,25 +76,41 @@ export class FamilyModel {
             fid,
         );
 
-        const enhancedMembers = await Promise.all(
-            members.map(async (rawM) => {
-                const m = clean(rawM)!;
-                const mid = Number(m.id);
-                const [conditions, medRow, allergyRow, historyRow] = await Promise.all([
-                    this.db.queryAll('SELECT condition_name, status FROM member_conditions WHERE member_id = $1', mid),
-                    this.db.queryOne('SELECT COUNT(*) as c FROM member_medications WHERE member_id = $1', mid),
-                    this.db.queryOne('SELECT COUNT(*) as c FROM member_allergies WHERE member_id = $1', mid),
-                    this.db.queryOne('SELECT COUNT(*) as c FROM member_medical_history WHERE member_id = $1', mid),
-                ]);
-                return {
-                    ...m,
-                    conditions_list: cleanList(conditions),
-                    medication_count: medRow?.c || 0,
-                    allergy_count: allergyRow?.c || 0,
-                    history_count: historyRow?.c || 0,
-                };
-            }),
-        );
+        const cleanMembers = cleanList(members);
+        const memberIds = cleanMembers.map((m) => Number(m.id));
+        const conditionsByMember = new Map<number, Row[]>();
+        const medCounts = new Map<number, number>();
+        const allergyCounts = new Map<number, number>();
+        const historyCounts = new Map<number, number>();
+
+        if (memberIds.length > 0) {
+            const [condRows, medRows, allergyRows, historyRows] = await Promise.all([
+                this.db.queryAll('SELECT member_id, condition_name, status FROM member_conditions WHERE member_id = ANY($1::int[])', memberIds),
+                this.db.queryAll('SELECT member_id, COUNT(*) AS c FROM member_medications WHERE member_id = ANY($1::int[]) GROUP BY member_id', memberIds),
+                this.db.queryAll('SELECT member_id, COUNT(*) AS c FROM member_allergies WHERE member_id = ANY($1::int[]) GROUP BY member_id', memberIds),
+                this.db.queryAll('SELECT member_id, COUNT(*) AS c FROM member_medical_history WHERE member_id = ANY($1::int[]) GROUP BY member_id', memberIds),
+            ]);
+            for (const row of condRows) {
+                const mid = Number(row.member_id);
+                const list = conditionsByMember.get(mid) || [];
+                list.push({ condition_name: row.condition_name, status: row.status });
+                conditionsByMember.set(mid, list);
+            }
+            for (const row of medRows) medCounts.set(Number(row.member_id), Number(row.c) || 0);
+            for (const row of allergyRows) allergyCounts.set(Number(row.member_id), Number(row.c) || 0);
+            for (const row of historyRows) historyCounts.set(Number(row.member_id), Number(row.c) || 0);
+        }
+
+        const enhancedMembers = cleanMembers.map((m) => {
+            const mid = Number(m.id);
+            return {
+                ...m,
+                conditions_list: conditionsByMember.get(mid) || [],
+                medication_count: medCounts.get(mid) || 0,
+                allergy_count: allergyCounts.get(mid) || 0,
+                history_count: historyCounts.get(mid) || 0,
+            };
+        });
 
         const phone = family.contact_number || family.contact_phone || null;
         return {
@@ -132,16 +148,25 @@ export class FamilyModel {
         query += ' ORDER BY member_order ASC, id ASC';
         const members = await this.db.queryAll(query, ...params);
 
-        const enhancedMembers = await Promise.all(
-            members.map(async (rawM) => {
-                const m = clean(rawM)!;
-                const conditions = await this.db.queryAll('SELECT condition_name, status FROM member_conditions WHERE member_id = $1', Number(m.id));
-                return {
-                    ...m,
-                    conditions_list: cleanList(conditions),
-                };
-            }),
-        );
+        const cleanMembers = cleanList(members);
+        const memberIds = cleanMembers.map((m) => Number(m.id));
+        const conditionsByMember = new Map<number, Row[]>();
+        if (memberIds.length > 0) {
+            const condRows = await this.db.queryAll(
+                'SELECT member_id, condition_name, status FROM member_conditions WHERE member_id = ANY($1::int[])',
+                memberIds,
+            );
+            for (const row of condRows) {
+                const mid = Number(row.member_id);
+                const list = conditionsByMember.get(mid) || [];
+                list.push({ condition_name: row.condition_name, status: row.status });
+                conditionsByMember.set(mid, list);
+            }
+        }
+        const enhancedMembers = cleanMembers.map((m) => ({
+            ...m,
+            conditions_list: conditionsByMember.get(Number(m.id)) || [],
+        }));
 
         return { members: enhancedMembers };
     }

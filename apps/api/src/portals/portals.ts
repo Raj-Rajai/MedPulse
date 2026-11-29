@@ -60,8 +60,11 @@ export function registerPortals(app: Express): void {
     app.get('/login', (_req: Request, res: Response) => res.redirect('/login.html'));
     app.get('/register', (_req: Request, res: Response) => res.redirect('/register.html'));
 
+    // Vite content-hashed assets (immutable 1-year cache; eliminates 304 round-trips)
+    app.use('/assets', express.static(path.join(SHARED_DIR, 'assets'), { maxAge: '1y', immutable: true }));
+
     // Shared frontend assets (styles, scripts, icons, vendor, login, index)
-    app.use(express.static(SHARED_DIR));
+    app.use(express.static(SHARED_DIR, { maxAge: '1h' }));
     // Legacy public directory for full fallback safety
-    app.use(express.static(path.join(FRONTEND_DIR, '..', 'public')));
+    app.use(express.static(path.join(FRONTEND_DIR, '..', 'public'), { maxAge: '1h' }));
 }

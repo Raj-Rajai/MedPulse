@@ -5,7 +5,7 @@
  * add-member (with draft recovery), edit-member, provision-patient and confirm modals.
  * The field-location card is moved to the end of <main> with its button renamed, like the original.
  */
-import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { Suspense, lazy, useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { readStoredUser } from '../common/badges';
 import { TOAST_PROFILE, useToasts } from '../common/Toasts';
 import { errMsg, runWhenActive } from '../common/utils';
@@ -22,7 +22,10 @@ import { DEFAULT_STUDY_DATA, type FamilyStudyData } from './studyTypes';
 import { extractStudyData, persistStudyDataLocally, encodeNotesPayload } from './studyStorage';
 import { createStudyKit as createStudyKitHelper } from './studyFields';
 import { FamilyStudyFormSections } from './FamilyStudyFormSections';
-import { FamilyJournalExportModal } from './FamilyJournalExportModal';
+
+const FamilyJournalExportModal = lazy(() =>
+    import('./FamilyJournalExportModal').then((m) => ({ default: m.FamilyJournalExportModal })),
+);
 
 const CREATE_DEFAULTS: FormValues = { cfRoll: '271', cfFamilyNo: '', cfHof: '', cfFamilyName: '', cfContactPhone: '', cfVillage: 'Santej', cfAddress: 'Near Gram Panchayat, Santej', cfCity: 'Ahmedabad', cfPincode: '382721', cfTotalCu: '4.0', cfCalorie: '12000', cfCalorieStatus: 'Normal', cfAdvice: 'N' };
 const ADD_DEFAULTS: FormValues = { modalMName: '', modalMRelation: 'Head of Family', modalMGender: 'M', modalMContact: '' };
@@ -793,16 +796,22 @@ export function FamilyManageApp() {
     const modalPhone = useValidatedField('phone', true);
     const draftKey = () => `medpulse_member_draft_${selectedFamilyIdRef.current}`;
 
+    const draftTimerRef = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
+    useEffect(() => () => clearTimeout(draftTimerRef.current), []);
     const saveDraft = (f: FormValues) => {
         if (!selectedFamilyIdRef.current) return;
-        const draft = {
-            name: f.modalMName,
-            relation: selectValue(OPT.relation, f.modalMRelation),
-            gender: selectValue(OPT.gender, f.modalMGender),
-            contact: f.modalMContact,
-            savedAt: new Date().toISOString(),
-        };
-        localStorage.setItem(draftKey(), JSON.stringify(draft));
+        const key = draftKey();
+        clearTimeout(draftTimerRef.current);
+        draftTimerRef.current = setTimeout(() => {
+            const draft = {
+                name: f.modalMName,
+                relation: selectValue(OPT.relation, f.modalMRelation),
+                gender: selectValue(OPT.gender, f.modalMGender),
+                contact: f.modalMContact,
+                savedAt: new Date().toISOString(),
+            };
+            localStorage.setItem(key, JSON.stringify(draft));
+        }, 300);
     };
     const onAddInput = (patch: FormValues) => {
         const next = { ...add.values, ...patch };
@@ -1049,36 +1058,38 @@ export function FamilyManageApp() {
                         <button className="btn btn-primary" onClick={showCreateFamilyForm}>+ Add family</button>
                     </section>
 
-                    <div className="card" id="createFamilyCard" style={{ display: createOpen ? 'block' : 'none', border: '1px solid var(--primary-border)', boxShadow: 'var(--shadow-md)', padding: '24px' }}>
-                        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '0.75rem', flexWrap: 'wrap', gap: '8px' }}>
-                            <div>
-                                <h2 className="card-title" style={{ color: 'var(--primary)', marginBottom: '0.15rem' }}>Register household</h2>
+                    {createOpen && (
+                        <div className="card" id="createFamilyCard" style={{ border: '1px solid var(--primary-border)', boxShadow: 'var(--shadow-md)', padding: '24px' }}>
+                            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '0.75rem', flexWrap: 'wrap', gap: '8px' }}>
+                                <div>
+                                    <h2 className="card-title" style={{ color: 'var(--primary)', marginBottom: '0.15rem' }}>Register household</h2>
+                                </div>
+                                <button className="btn btn-secondary" onClick={hideCreateFamilyForm} style={{ fontSize: '0.8rem', padding: '0.25rem 0.5rem' }}>✕ Close</button>
                             </div>
-                            <button className="btn btn-secondary" onClick={hideCreateFamilyForm} style={{ fontSize: '0.8rem', padding: '0.25rem 0.5rem' }}>✕ Close</button>
-                        </div>
-                        <p className="card-desc">Enter identification and geographic details for the household. Once created, you can immediately add individual members and structured health profiles.</p>
+                            <p className="card-desc">Enter identification and geographic details for the household. Once created, you can immediately add individual members and structured health profiles.</p>
 
-                        <form id="createFamilyForm" onSubmit={(e) => { e.preventDefault(); submitCreateFamily(); }}>
-                            <FamilyStudyFormSections
-                                kit={createStudyKit}
-                                data={createStudyData}
-                                setData={setCreateStudyData}
-                                phoneSlot={ck.phone('cfContactPhone', 'Contact Phone Number', cfPhone, { placeholder: 'e.g. 9876543210' })}
-                                nutritionSlot={
-                                    <>
-                                        {ck.inp('cfTotalCu', 'Total Family CU', { type: 'number', step: '0.1', placeholder: 'e.g. 4.0' })}
-                                        {ck.inp('cfCalorie', 'Daily Calorie Intake (kcal/CU/Day)', { type: 'number', placeholder: 'e.g. 12000' })}
-                                        {ck.sel('cfCalorieStatus', 'Calorie Adequacy Status', OPT.calStatus)}
-                                        {ck.sel('cfAdvice', 'Dietary Advice Given?', OPT.advice)}
-                                    </>
-                                }
-                            />
-                            <div style={{ display: 'flex', justifyContent: 'flex-end', gap: '0.5rem', marginTop: '1.5rem', borderTop: '1px solid var(--border)', paddingTop: '1rem' }}>
-                                <button type="button" className="btn btn-secondary" onClick={hideCreateFamilyForm}>Cancel</button>
-                                <button type="submit" className="btn btn-primary" id="createFamilyBtn" disabled={createSaving}>{createSaving ? 'Saving...' : '💾 Save Household & Study Record'}</button>
-                            </div>
-                        </form>
-                    </div>
+                            <form id="createFamilyForm" onSubmit={(e) => { e.preventDefault(); submitCreateFamily(); }}>
+                                <FamilyStudyFormSections
+                                    kit={createStudyKit}
+                                    data={createStudyData}
+                                    setData={setCreateStudyData}
+                                    phoneSlot={ck.phone('cfContactPhone', 'Contact Phone Number', cfPhone, { placeholder: 'e.g. 9876543210' })}
+                                    nutritionSlot={
+                                        <>
+                                            {ck.inp('cfTotalCu', 'Total Family CU', { type: 'number', step: '0.1', placeholder: 'e.g. 4.0' })}
+                                            {ck.inp('cfCalorie', 'Daily Calorie Intake (kcal/CU/Day)', { type: 'number', placeholder: 'e.g. 12000' })}
+                                            {ck.sel('cfCalorieStatus', 'Calorie Adequacy Status', OPT.calStatus)}
+                                            {ck.sel('cfAdvice', 'Dietary Advice Given?', OPT.advice)}
+                                        </>
+                                    }
+                                />
+                                <div style={{ display: 'flex', justifyContent: 'flex-end', gap: '0.5rem', marginTop: '1.5rem', borderTop: '1px solid var(--border)', paddingTop: '1rem' }}>
+                                    <button type="button" className="btn btn-secondary" onClick={hideCreateFamilyForm}>Cancel</button>
+                                    <button type="submit" className="btn btn-primary" id="createFamilyBtn" disabled={createSaving}>{createSaving ? 'Saving...' : '💾 Save Household & Study Record'}</button>
+                                </div>
+                            </form>
+                        </div>
+                    )}
 
                     <div className="family-horizontal-bar anim-fade-up anim-delay-1">
                         <div className="household-directory-header">
@@ -1331,26 +1342,31 @@ export function FamilyManageApp() {
                     </div>
                 </div>
 
-                <LocationVerificationCard buttonLabel="Check location" />
             </main>
 
-            <EditFamilyModal
-                open={editFamilyOpen}
-                form={editFamily.values}
-                set={editFamily.set}
-                onClose={() => setEditFamilyOpen(false)}
-                onSubmit={submitEditFamily}
-                saving={editFamilySaving}
-                phone={efPhone}
-                studyData={editStudyData}
-                setStudyData={setEditStudyData}
-            />
-            <FamilyJournalExportModal
-                open={exportJournalOpen}
-                family={familyData}
-                studyData={currentFamilyStudyData}
-                onClose={() => setExportJournalOpen(false)}
-            />
+            {editFamilyOpen && (
+                <EditFamilyModal
+                    open={editFamilyOpen}
+                    form={editFamily.values}
+                    set={editFamily.set}
+                    onClose={() => setEditFamilyOpen(false)}
+                    onSubmit={submitEditFamily}
+                    saving={editFamilySaving}
+                    phone={efPhone}
+                    studyData={editStudyData}
+                    setStudyData={setEditStudyData}
+                />
+            )}
+            {exportJournalOpen && (
+                <Suspense fallback={null}>
+                    <FamilyJournalExportModal
+                        open={exportJournalOpen}
+                        family={familyData}
+                        studyData={currentFamilyStudyData}
+                        onClose={() => setExportJournalOpen(false)}
+                    />
+                </Suspense>
+            )}
             <AddMemberModal
                 open={addOpen} familyNo={familyNoLabel} draftAlert={draftAlert} form={add.values} set={add.set} onFormInput={onAddInput}
                 onClose={closeAddMemberModal} onSubmit={submitNewMember} saving={addSaving} onRestore={restoreMemberDraft} onDiscard={discardMemberDraft}

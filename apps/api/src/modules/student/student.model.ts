@@ -129,47 +129,47 @@ export class StudentModel {
         if (!student) return null;
         const sid = Number(student.id);
 
-        const statsRow = await this.db.queryOne(
-            `SELECT
-                (SELECT COUNT(*) FROM families WHERE student_id = $1) as total_families,
-                (SELECT COUNT(m.id) FROM family_members m JOIN families f ON m.family_id = f.id WHERE f.student_id = $2) as total_members,
-                (SELECT COUNT(m.id) FROM family_members m JOIN families f ON m.family_id = f.id WHERE f.student_id = $3 AND (m.has_htn != 'NA' OR m.has_dm != 'NA' OR m.bmi IS NOT NULL OR m.anc_taken != 'NA' OR m.is_underweight != 'NA')) as completed_surveys,
-                (SELECT COUNT(*) FROM follow_ups WHERE student_id = $4) as total_followups,
-                (SELECT COUNT(c.id) FROM member_conditions c JOIN family_members m ON c.member_id = m.id JOIN families f ON m.family_id = f.id WHERE f.student_id = $5) as total_conditions,
-                (SELECT COUNT(med.id) FROM member_medications med JOIN family_members m ON med.member_id = m.id JOIN families f ON m.family_id = f.id WHERE f.student_id = $6) as total_medications`,
-            sid,
-            sid,
-            sid,
-            sid,
-            sid,
-            sid,
-        );
-
-        const families = await this.db.queryAll(
-            `SELECT f.id, f.family_no, f.family_code, f.head_of_family, f.family_name,
-                    f.village_ward, f.village, f.contact_number, f.total_cu, f.calorie_status,
-                    COUNT(m.id) as member_count,
-                    SUM(CASE WHEN m.has_htn != 'NA' OR m.has_dm != 'NA' OR m.bmi IS NOT NULL THEN 1 ELSE 0 END) as surveyed_members
-             FROM families f
-             LEFT JOIN family_members m ON f.id = m.family_id
-             WHERE f.student_id = $1
-             GROUP BY f.id
-             ORDER BY f.family_no ASC`,
-            sid,
-        );
-
-        const recentActivity = await this.db.queryAll(
-            `SELECT v.id, v.visit_date, v.visit_number, v.sbp, v.dbp, v.rbs, v.health_progress, v.treatment_compliance, v.clinical_notes,
-                    m.name as member_name, m.relation_to_hof, m.gender, m.age_years,
-                    f.id as family_id, f.family_code, f.head_of_family
-             FROM follow_ups v
-             JOIN family_members m ON v.member_id = m.id
-             JOIN families f ON m.family_id = f.id
-             WHERE f.student_id = $1
-             ORDER BY v.visit_date DESC, v.id DESC
-             LIMIT 10`,
-            sid,
-        );
+        const [statsRow, families, recentActivity] = await Promise.all([
+            this.db.queryOne(
+                `SELECT
+                    (SELECT COUNT(*) FROM families WHERE student_id = $1) as total_families,
+                    (SELECT COUNT(m.id) FROM family_members m JOIN families f ON m.family_id = f.id WHERE f.student_id = $2) as total_members,
+                    (SELECT COUNT(m.id) FROM family_members m JOIN families f ON m.family_id = f.id WHERE f.student_id = $3 AND (m.has_htn != 'NA' OR m.has_dm != 'NA' OR m.bmi IS NOT NULL OR m.anc_taken != 'NA' OR m.is_underweight != 'NA')) as completed_surveys,
+                    (SELECT COUNT(*) FROM follow_ups WHERE student_id = $4) as total_followups,
+                    (SELECT COUNT(c.id) FROM member_conditions c JOIN family_members m ON c.member_id = m.id JOIN families f ON m.family_id = f.id WHERE f.student_id = $5) as total_conditions,
+                    (SELECT COUNT(med.id) FROM member_medications med JOIN family_members m ON med.member_id = m.id JOIN families f ON m.family_id = f.id WHERE f.student_id = $6) as total_medications`,
+                sid,
+                sid,
+                sid,
+                sid,
+                sid,
+                sid,
+            ),
+            this.db.queryAll(
+                `SELECT f.id, f.family_no, f.family_code, f.head_of_family, f.family_name,
+                        f.village_ward, f.village, f.contact_number, f.total_cu, f.calorie_status,
+                        COUNT(m.id) as member_count,
+                        SUM(CASE WHEN m.has_htn != 'NA' OR m.has_dm != 'NA' OR m.bmi IS NOT NULL THEN 1 ELSE 0 END) as surveyed_members
+                 FROM families f
+                 LEFT JOIN family_members m ON f.id = m.family_id
+                 WHERE f.student_id = $1
+                 GROUP BY f.id
+                 ORDER BY f.family_no ASC`,
+                sid,
+            ),
+            this.db.queryAll(
+                `SELECT v.id, v.visit_date, v.visit_number, v.sbp, v.dbp, v.rbs, v.health_progress, v.treatment_compliance, v.clinical_notes,
+                        m.name as member_name, m.relation_to_hof, m.gender, m.age_years,
+                        f.id as family_id, f.family_code, f.head_of_family
+                 FROM follow_ups v
+                 JOIN family_members m ON v.member_id = m.id
+                 JOIN families f ON m.family_id = f.id
+                 WHERE f.student_id = $1
+                 ORDER BY v.visit_date DESC, v.id DESC
+                 LIMIT 10`,
+                sid,
+            ),
+        ]);
 
         const studentClean: Row = { ...student };
         delete studentClean.pin;

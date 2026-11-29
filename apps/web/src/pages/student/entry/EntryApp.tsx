@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { readStoredUser } from '../common/badges';
 import { medpulseMemberId } from '../common/memberIdentity';
 import { TOAST_ENTRY, useToasts } from '../common/Toasts';
@@ -89,6 +89,12 @@ export function EntryApp() {
 
     const familiesRef = useRef<FamilySummary[]>([]);
     const familyDataRef = useRef<FamilyDetail | null>(null);
+    const persistTimerRef = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
+    const scheduleLocalPersist = useCallback((record: FamilySurveyRecord) => {
+        clearTimeout(persistTimerRef.current);
+        persistTimerRef.current = setTimeout(() => persistSurveyLocally(record), 300);
+    }, []);
+    useEffect(() => () => clearTimeout(persistTimerRef.current), []);
 
     const members = familyData?.members || [];
     const member = members.find((m) => m.id === memberId) || null;
@@ -203,7 +209,7 @@ export function EntryApp() {
                 },
                 updatedAt: new Date().toISOString(),
             };
-            persistSurveyLocally(nextRecord);
+            scheduleLocalPersist(nextRecord);
             return nextRecord;
         });
     };
@@ -309,7 +315,19 @@ export function EntryApp() {
         }
     }
 
-    const yearStatus = checkYearStatus(familyId, currentYear, familyData?.notes);
+    const yearStatuses = useMemo(() => {
+        const res: Record<ProfessionalYear, 'submitted' | 'draft' | 'none'> = {
+            'Year 1': checkYearStatus(familyId, 'Year 1', familyData?.notes),
+            'Year 2': checkYearStatus(familyId, 'Year 2', familyData?.notes),
+            'Year 3': checkYearStatus(familyId, 'Year 3', familyData?.notes),
+        };
+        if (surveyRecord && surveyRecord.familyId === familyId) {
+            res[surveyRecord.professionalYear] = surveyRecord.status === 'submitted' ? 'submitted' : 'draft';
+        }
+        return res;
+    }, [familyId, familyData?.notes, surveyRecord?.familyId, surveyRecord?.professionalYear, surveyRecord?.status]);
+
+    const yearStatus = yearStatuses[currentYear];
     const isYearActive = yearStarted[currentYear] || yearStatus !== 'none';
 
     return (
@@ -407,7 +425,7 @@ export function EntryApp() {
                                 </div>
                                 <div style={{ display: 'flex', gap: '0.5rem', alignItems: 'center', flexWrap: 'wrap' }}>
                                     {(['Year 1', 'Year 2', 'Year 3'] as const).map((year) => {
-                                        const status = checkYearStatus(familyId, year, familyData?.notes);
+                                        const status = yearStatuses[year];
                                         const isActive = currentYear === year;
                                         return (
                                             <button
@@ -657,7 +675,7 @@ export function EntryApp() {
                                             setSurveyRecord((prev) => {
                                                 if (!prev) return prev;
                                                 const next = updater(prev);
-                                                persistSurveyLocally(next);
+                                                scheduleLocalPersist(next);
                                                 return next;
                                             });
                                         }}
@@ -674,7 +692,7 @@ export function EntryApp() {
                                             setSurveyRecord((prev) => {
                                                 if (!prev) return prev;
                                                 const next = updater(prev);
-                                                persistSurveyLocally(next);
+                                                scheduleLocalPersist(next);
                                                 return next;
                                             });
                                         }}
@@ -687,8 +705,7 @@ export function EntryApp() {
                                             bottom: '1rem',
                                             zIndex: 10,
                                             padding: '0.85rem 1.25rem',
-                                            background: 'rgba(255, 255, 255, 0.95)',
-                                            backdropFilter: 'blur(10px)',
+                                            background: 'rgba(255, 255, 255, 0.98)',
                                             border: '1.5px solid var(--border)',
                                             borderRadius: '12px',
                                             boxShadow: 'var(--shadow-md)',

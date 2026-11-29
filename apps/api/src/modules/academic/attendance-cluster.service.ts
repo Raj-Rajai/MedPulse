@@ -15,8 +15,9 @@ function number(value: unknown, name: string, min: number, max: number): number 
 
 @Injectable()
 export class AttendanceClusterService implements OnModuleInit, OnModuleDestroy {
-    private timer?: ReturnType<typeof setInterval>;
+    private timer?: ReturnType<typeof setTimeout>;
     private expiring = false;
+    private destroyed = false;
     private readonly logger = new Logger(AttendanceClusterService.name);
     constructor(private readonly database: DatabaseService) {}
     private get db() {
@@ -24,24 +25,45 @@ export class AttendanceClusterService implements OnModuleInit, OnModuleDestroy {
     }
 
     onModuleInit() {
-        const tick = async () => {
-            if (this.expiring) return;
-            this.expiring = true;
-            try {
-                await this.expire();
-            } catch (error) {
-                this.logger.error('Attendance expiry failed; will retry', error);
-            } finally {
-                this.expiring = false;
-            }
-        };
-        void tick();
-        this.timer = setInterval(() => { void tick(); }, 1000);
-        this.timer.unref();
+        void this.runExpiryAndScheduleNext();
     }
 
     onModuleDestroy() {
-        if (this.timer) clearInterval(this.timer);
+        this.destroyed = true;
+        if (this.timer) clearTimeout(this.timer);
+    }
+
+    /** Schedules a single wake-up timer strictly at the earliest active cluster deadline (0 idle polling). */
+    private async scheduleNextExpiry(): Promise<void> {
+        if (this.destroyed) return;
+        if (this.timer) {
+            clearTimeout(this.timer);
+            this.timer = undefined;
+        }
+        try {
+            const next = await this.db.queryOne<{ ends_at: number | string | null }>(
+                'SELECT MIN(ends_at) AS ends_at FROM attendance_clusters WHERE closed_at IS NULL',
+            );
+            if (!next || next.ends_at === null || next.ends_at === undefined) return;
+            const delay = Math.max(250, Math.min(Number(next.ends_at) - Date.now() + 50, 2_147_000_000));
+            this.timer = setTimeout(() => { void this.runExpiryAndScheduleNext(); }, delay);
+            this.timer.unref();
+        } catch (error) {
+            this.logger.error('Failed to schedule next attendance expiry', error);
+        }
+    }
+
+    private async runExpiryAndScheduleNext(): Promise<void> {
+        if (this.expiring || this.destroyed) return;
+        this.expiring = true;
+        try {
+            await this.expire();
+        } catch (error) {
+            this.logger.error('Attendance expiry failed; will retry', error);
+        } finally {
+            this.expiring = false;
+            void this.scheduleNextExpiry();
+        }
     }
 
     private async event(db: Db, id: string, studentId: number | null, event: string, distance: number | null = null): Promise<void> {
@@ -98,7 +120,7 @@ export class AttendanceClusterService implements OnModuleInit, OnModuleDestroy {
             return value;
         }))];
 
-        return this.db.inTransaction(async (tx) => {
+        const result = await this.db.inTransaction(async (tx) => {
             const lecture = await tx.queryOne(
                 'SELECT * FROM academic_lectures WHERE id = $1 AND college_id = $2',
                 Number(lectureId),
@@ -108,21 +130,26 @@ export class AttendanceClusterService implements OnModuleInit, OnModuleDestroy {
             if (await tx.queryOne('SELECT id FROM attendance_clusters WHERE lecture_id = $1', Number(lecture.id))) {
                 throw new StatusError('This lecture already has an attendance cluster', 409);
             }
-            for (const sid of ids) {
-                if (!(await tx.queryOne('SELECT id FROM students WHERE id = $1 AND college_id = $2', sid, Number(collegeId)))) {
-                    throw new StatusError('Every roster student must belong to this college', 400);
-                }
-                if (await tx.queryOne(
-                    `SELECT m.student_id FROM attendance_cluster_members m
-                     JOIN attendance_clusters c ON c.id = m.cluster_id
-                     JOIN academic_lectures l ON l.id = c.lecture_id
-                     WHERE m.student_id = $1 AND l.lecture_date = $2 AND l.lecture_no = $3`,
-                    sid,
-                    lecture.lecture_date,
-                    Number(lecture.lecture_no),
-                )) {
-                    throw new StatusError('A roster student already has a cluster for this lecture slot', 409);
-                }
+            const validStudents = await tx.queryOne<{ c: number }>(
+                'SELECT COUNT(*) AS c FROM students WHERE id = ANY($1::int[]) AND college_id = $2',
+                ids,
+                Number(collegeId),
+            );
+            if (Number(validStudents?.c || 0) !== ids.length) {
+                throw new StatusError('Every roster student must belong to this college', 400);
+            }
+            const conflict = await tx.queryOne(
+                `SELECT m.student_id FROM attendance_cluster_members m
+                 JOIN attendance_clusters c ON c.id = m.cluster_id
+                 JOIN academic_lectures l ON l.id = c.lecture_id
+                 WHERE m.student_id = ANY($1::int[]) AND l.lecture_date = $2 AND l.lecture_no = $3
+                 LIMIT 1`,
+                ids,
+                lecture.lecture_date,
+                Number(lecture.lecture_no),
+            );
+            if (conflict) {
+                throw new StatusError('A roster student already has a cluster for this lecture slot', 409);
             }
             const id = randomUUID();
             const token = randomBytes(32).toString('hex');
@@ -143,9 +170,11 @@ export class AttendanceClusterService implements OnModuleInit, OnModuleDestroy {
                 BigInt(now),
                 BigInt(endsAt),
             );
-            for (const studentId of ids) {
-                await tx.execute('INSERT INTO attendance_cluster_members (cluster_id, student_id) VALUES ($1, $2)', id, studentId);
-            }
+            await tx.execute(
+                'INSERT INTO attendance_cluster_members (cluster_id, student_id) SELECT $1, UNNEST($2::int[])',
+                id,
+                ids,
+            );
             await tx.execute(
                 `UPDATE academic_lectures
                  SET attendance_requested = 1,
@@ -166,6 +195,8 @@ export class AttendanceClusterService implements OnModuleInit, OnModuleDestroy {
                 proximity_method: 'bluetooth_rssi_estimate',
             };
         });
+        void this.scheduleNextExpiry();
+        return result;
     }
 
     private async close(tx: Db, cluster: Row, now: number): Promise<void> {
@@ -188,14 +219,20 @@ export class AttendanceClusterService implements OnModuleInit, OnModuleDestroy {
     }
 
     async expire(): Promise<void> {
+        const now = Date.now();
+        const expired = await this.db.queryAll(
+            'SELECT * FROM attendance_clusters WHERE closed_at IS NULL AND ends_at <= $1',
+            BigInt(now),
+        );
+        if (expired.length === 0) return;
         await this.db.inTransaction(async (tx) => {
-            const now = Date.now();
-            const expired = await tx.queryAll(
+            const txNow = Date.now();
+            const due = await tx.queryAll(
                 'SELECT * FROM attendance_clusters WHERE closed_at IS NULL AND ends_at <= $1',
-                BigInt(now),
+                BigInt(txNow),
             );
-            for (const cluster of expired) {
-                await this.close(tx, cluster, now);
+            for (const cluster of due) {
+                await this.close(tx, cluster, txNow);
             }
         });
     }

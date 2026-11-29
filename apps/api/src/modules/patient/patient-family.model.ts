@@ -321,15 +321,25 @@ export class PatientFamilyModel {
         ]);
 
         const canEdit = p.family_role === 'Head';
+        const cleanedMembers = cleanList(members);
+        const memberIds = cleanedMembers.map((m) => Number(m.id));
+        const activeAccountByMember = new Map<number, number>();
+        if (memberIds.length > 0) {
+            const activeAccounts = await this.db.queryAll(
+                'SELECT id, family_member_id FROM patients WHERE family_member_id = ANY($1::int[]) AND status = $2',
+                memberIds,
+                'Active',
+            );
+            for (const a of activeAccounts) {
+                activeAccountByMember.set(Number(a.family_member_id), Number(a.id));
+            }
+        }
         const mappedMembers = await Promise.all(
-            cleanList(members).map(async (m) => {
-                const self = Number(m.id) === Number(p.family_member_id);
-                const account = await this.db.queryOne(
-                    'SELECT id FROM patients WHERE family_member_id = $1 AND status = $2',
-                    Number(m.id),
-                    'Active',
-                );
-                const basicEditable = canEdit && !self && Number(m.added_by_patient_id) === Number(p.id) && !account;
+            cleanedMembers.map(async (m) => {
+                const mid = Number(m.id);
+                const self = mid === Number(p.family_member_id);
+                const accountId = activeAccountByMember.get(mid) || null;
+                const basicEditable = canEdit && !self && Number(m.added_by_patient_id) === Number(p.id) && !accountId;
                 const canView = await canReadMember(this.db, p, { ...m, family_id: p.family_id });
                 const hasHealth = basicEditable ? await this.hasHealthData(m) : false;
                 return {
@@ -343,7 +353,7 @@ export class PatientFamilyModel {
                     gender: m.gender,
                     can_view_records: canView,
                     can_request_guardian: !self && isMinor(m),
-                    account_patient_id: account?.id || null,
+                    account_patient_id: accountId,
                     can_edit: basicEditable,
                     can_delete: basicEditable && !hasHealth,
                     ...(self || basicEditable

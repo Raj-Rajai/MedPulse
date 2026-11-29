@@ -7,7 +7,7 @@
  * eliminating screen flickers and duplicate sidebars.
  */
 import './student-styles.css';
-import { useEffect, useState, type ReactNode } from 'react';
+import { Suspense, lazy, useEffect, useState, type ReactNode } from 'react';
 import { BodyPortal, useStudentChrome } from './Page';
 import { MobileNavToggle, SidebarOverlay, StudentSidebar, type StudentRoute } from './StudentSidebar';
 import { SignInLink, StudentBadge, logoutToLogin } from './badges';
@@ -15,15 +15,23 @@ import { installFieldLocation, refreshFieldLocationStatus } from './fieldLocatio
 import { standardSidebar } from './sidebar';
 import { getUser, type StudentSession } from '../../../shared/session';
 
-// Student Page Components
-import { IndexApp } from '../index/IndexApp';
-import { ProfileApp } from '../profile/ProfileApp';
-import { ScheduleApp } from '../schedule/ScheduleApp';
-import { ExamsApp } from '../exams/ExamsApp';
-import { FamilyManageApp } from '../family-manage/FamilyManageApp';
-import { EntryApp } from '../entry/EntryApp';
-import { AnalyticsApp } from '../analytics/AnalyticsApp';
-import { UpcomingApp } from '../upcoming/UpcomingApp';
+// Lazy-loaded Student Page Components (isolates Analytics/Chart.js, Entry, and FamilyManage chunks)
+const IndexApp = lazy(() => import('../index/IndexApp').then((m) => ({ default: m.IndexApp })));
+const ProfileApp = lazy(() => import('../profile/ProfileApp').then((m) => ({ default: m.ProfileApp })));
+const ScheduleApp = lazy(() => import('../schedule/ScheduleApp').then((m) => ({ default: m.ScheduleApp })));
+const ExamsApp = lazy(() => import('../exams/ExamsApp').then((m) => ({ default: m.ExamsApp })));
+const FamilyManageApp = lazy(() => import('../family-manage/FamilyManageApp').then((m) => ({ default: m.FamilyManageApp })));
+const EntryApp = lazy(() => import('../entry/EntryApp').then((m) => ({ default: m.EntryApp })));
+const AnalyticsApp = lazy(() => import('../analytics/AnalyticsApp').then((m) => ({ default: m.AnalyticsApp })));
+const UpcomingApp = lazy(() => import('../upcoming/UpcomingApp').then((m) => ({ default: m.UpcomingApp })));
+
+const RouteFallback = () => (
+    <main className="main-content">
+        <div className="card" style={{ padding: '2rem', textAlign: 'center', color: 'var(--text-muted)' }}>
+            Loading page…
+        </div>
+    </main>
+);
 
 /** Schedule and Exams open the Upcoming page for now; ScheduleApp and ExamsApp are kept for later. */
 const SHOW_UPCOMING_FOR_SCHEDULE_AND_EXAMS = true;
@@ -171,7 +179,9 @@ export function StudentPortalApp({ initialRoute }: StudentPortalProps) {
                 badge={user ? <StudentBadge roll={String(user.roll_number || '235')} mode="profile" onLogout={logoutToLogin} /> : <SignInLink />}
             />
             <MobileNavToggle onToggle={standardSidebar.toggle} />
-            {renderActivePage()}
+            <Suspense fallback={<RouteFallback />}>
+                {renderActivePage()}
+            </Suspense>
         </BodyPortal>
     );
 }

@@ -39,10 +39,27 @@ export class ExportService {
             sid,
         );
 
-        const fullFamilies: Row[] = [];
-        for (const fam of families) {
-            const members = await this.db.queryAll(
-                `SELECT m.*,
+        const familyIds = families.map((f) => Number(f.id));
+        const membersByFamily = new Map<number, Row[]>();
+
+        if (familyIds.length > 0) {
+            const allMembers = await this.db.queryAll(
+                `WITH target_members AS (
+                     SELECT id FROM family_members WHERE family_id = ANY($1::int[])
+                 ),
+                 latest_fu AS (
+                     SELECT DISTINCT ON (member_id) *
+                     FROM follow_ups
+                     WHERE member_id IN (SELECT id FROM target_members)
+                     ORDER BY member_id, id DESC
+                 ),
+                 fu_counts AS (
+                     SELECT member_id, COUNT(*) AS total_followups
+                     FROM follow_ups
+                     WHERE member_id IN (SELECT id FROM target_members)
+                     GROUP BY member_id
+                 )
+                 SELECT m.*,
                         fu.id as followup_id,
                         fu.visit_number as latest_visit_number,
                         fu.visit_date as latest_visit_date,
@@ -55,25 +72,19 @@ export class ExportService {
                         fu.treatment_compliance as latest_compliance,
                         fu.health_progress as latest_progress,
                         fu.clinical_notes as latest_notes,
-                        (SELECT COUNT(*) FROM follow_ups WHERE member_id = m.id) as total_followups
+                        COALESCE(fc.total_followups, 0) as total_followups
                  FROM family_members m
-                 LEFT JOIN (
-                     SELECT f1.*
-                     FROM follow_ups f1
-                     INNER JOIN (
-                         SELECT member_id, MAX(visit_date) as max_date, MAX(id) as max_id
-                         FROM follow_ups
-                         GROUP BY member_id
-                     ) f2 ON f1.member_id = f2.member_id AND f1.id = f2.max_id
-                 ) fu ON fu.member_id = m.id
-                 WHERE m.family_id = $1
-                 ORDER BY m.member_order ASC, m.id ASC`,
-                Number(fam.id),
+                 LEFT JOIN latest_fu fu ON fu.member_id = m.id
+                 LEFT JOIN fu_counts fc ON fc.member_id = m.id
+                 WHERE m.family_id = ANY($1::int[])
+                 ORDER BY m.family_id ASC, m.member_order ASC, m.id ASC`,
+                familyIds,
             );
-
-            const cleanMembers = members.map((m) => {
+            for (const m of allMembers) {
+                const fid = Number(m.family_id);
+                const list = membersByFamily.get(fid) || [];
                 const hasFollowup = m.latest_visit_number !== null && m.latest_visit_number !== undefined;
-                return {
+                list.push({
                     ...m,
                     has_followup: hasFollowup,
                     effective_sbp: hasFollowup && m.fu_sbp !== null ? m.fu_sbp : m.sbp,
@@ -82,14 +93,15 @@ export class ExportService {
                     effective_hb: hasFollowup && m.fu_hb !== null ? m.fu_hb : m.hb,
                     effective_weight: hasFollowup && m.fu_weight_kg !== null ? m.fu_weight_kg : m.weight_kg,
                     effective_muac: hasFollowup && m.fu_muac_cm !== null ? m.fu_muac_cm : m.muac_cm,
-                };
-            });
-
-            fullFamilies.push({
-                ...clean(fam),
-                members: cleanMembers,
-            });
+                });
+                membersByFamily.set(fid, list);
+            }
         }
+
+        const fullFamilies: Row[] = families.map((fam) => ({
+            ...clean(fam),
+            members: membersByFamily.get(Number(fam.id)) || [],
+        }));
 
         return {
             student: clean(student)!,

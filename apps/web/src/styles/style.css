@@ -3872,7 +3872,7 @@ table tbody tr:hover {
 
 /* --- 14. Modal Elastic Entrance Physics --- */
 .modal {
-  transition: opacity 0.3s ease, backdrop-filter 0.3s ease;
+  transition: opacity 0.2s ease;
 }
 
 .modal.active .modal-content,

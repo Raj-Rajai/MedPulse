@@ -83,38 +83,53 @@ export class HospitalFapModel {
 
     async list(hospitalId: unknown, filters: FapFilters) {
         const { sql, args } = where(hospitalId, filters);
-        const totalRow = await this.db.queryOne(`SELECT COUNT(*) AS total ${FROM} WHERE ${sql}`, ...args);
-        const total = totalRow?.total || 0;
         const limitIdx = args.length + 1;
         const offsetIdx = args.length + 2;
-        const patients = await this.db.queryAll(
-            `SELECT ${selection} ${FROM} WHERE ${sql} ORDER BY fm.id DESC LIMIT $${limitIdx} OFFSET $${offsetIdx}`,
-            ...args,
-            Number(filters.limit),
-            Number(filters.offset),
-        );
+        const [totalRow, patients] = await Promise.all([
+            this.db.queryOne(`SELECT COUNT(*) AS total ${FROM} WHERE ${sql}`, ...args),
+            this.db.queryAll(
+                `SELECT ${selection} ${FROM} WHERE ${sql} ORDER BY fm.id DESC LIMIT $${limitIdx} OFFSET $${offsetIdx}`,
+                ...args,
+                Number(filters.limit),
+                Number(filters.offset),
+            ),
+        ]);
+        const total = totalRow?.total || 0;
         return { patients, total, limit: filters.limit, offset: filters.offset };
     }
 
     async summary(hospitalId: unknown) {
         const { sql, args } = where(hospitalId);
-        const totals = await this.db.queryOne(
-            `SELECT COUNT(*) AS patients, COUNT(DISTINCT f.id) AS families,
-                    COUNT(DISTINCT s.id) AS students,
-                    COALESCE(SUM((SELECT COUNT(*) FROM follow_ups fu WHERE fu.member_id=fm.id)), 0) AS follow_ups
-             ${FROM} WHERE ${sql}`,
-            ...args,
-        );
-        const conditions = await Promise.all(
-            Object.entries(conditionSQL).map(async ([key, expression]) => {
-                const r = await this.db.queryOne(`SELECT COUNT(*) AS n ${FROM} WHERE ${sql} AND ${expression}`, ...args);
-                return { key, count: r?.n || 0 };
-            }),
-        );
-        const universities = await this.db.queryAll(
-            `SELECT c.id, c.name, COUNT(*) AS patient_count ${FROM} WHERE ${sql} GROUP BY c.id, c.name ORDER BY patient_count DESC`,
-            ...args,
-        );
+        const conditionEntries = Object.entries(conditionSQL);
+        const conditionSelects = conditionEntries
+            .map(([key, expression]) => `COUNT(*) FILTER (WHERE ${expression}) AS cond_${key}`)
+            .join(', ');
+        const [aggRow, universities] = await Promise.all([
+            this.db.queryOne(
+                `SELECT COUNT(*) AS patients, COUNT(DISTINCT f.id) AS families,
+                        COUNT(DISTINCT s.id) AS students,
+                        COALESCE(SUM((SELECT COUNT(*) FROM follow_ups fu WHERE fu.member_id=fm.id)), 0) AS follow_ups,
+                        ${conditionSelects}
+                 ${FROM} WHERE ${sql}`,
+                ...args,
+            ),
+            this.db.queryAll(
+                `SELECT c.id, c.name, COUNT(*) AS patient_count ${FROM} WHERE ${sql} GROUP BY c.id, c.name ORDER BY patient_count DESC`,
+                ...args,
+            ),
+        ]);
+        const totals = aggRow
+            ? {
+                patients: aggRow.patients || 0,
+                families: aggRow.families || 0,
+                students: aggRow.students || 0,
+                follow_ups: aggRow.follow_ups || 0,
+            }
+            : { patients: 0, families: 0, students: 0, follow_ups: 0 };
+        const conditions = conditionEntries.map(([key]) => ({
+            key,
+            count: aggRow ? (aggRow[`cond_${key}`] || 0) : 0,
+        }));
         return { totals, conditions, universities };
     }
 

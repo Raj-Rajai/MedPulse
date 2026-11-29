@@ -6,39 +6,45 @@ const PURPOSE_VERSION = '1.0.0';
 const POLICY_VERSION = '1.0.0';
 const CONSENT_TYPE = 'STUDENT_DATA_USE_PRIVACY';
 const SESSION_NOTICE_KEY = 'medpulse_comm_med_noticed';
+const SESSION_CONSENT_PREFIX = 'medpulse_comm_med_consented_v1_';
 
 export function useStudentPrivacy(rollNumber?: string | null) {
     const [activeModal, setActiveModal] = useState<ConfidentialityNoticeType | null>(null);
     const [saving, setSaving] = useState(false);
 
     const roll = rollNumber || '235';
+    const consentCacheKey = `${SESSION_CONSENT_PREFIX}${roll}`;
 
     useEffect(() => {
         let mounted = true;
 
         async function verifyConsentAndNotice() {
-            try {
-                // 1. Check server-side one-time consent status
-                const res = await fetch(`/api/consent/status?consent_type=${CONSENT_TYPE}&version=${CONSENT_VERSION}&user_id=${encodeURIComponent(roll)}`);
-                if (res.ok) {
-                    const data = await res.json();
-                    if (mounted && !data.consented) {
-                        // User has not yet granted one-time consent on the server
-                        setActiveModal('ONE_TIME_CONSENT');
-                        return;
+            const alreadyConsented = sessionStorage.getItem(consentCacheKey) === 'true';
+            if (!alreadyConsented) {
+                try {
+                    // 1. Check server-side one-time consent status
+                    const res = await fetch(`/api/consent/status?consent_type=${CONSENT_TYPE}&version=${CONSENT_VERSION}&user_id=${encodeURIComponent(roll)}`);
+                    if (res.ok) {
+                        const data = await res.json();
+                        if (mounted && !data.consented) {
+                            setActiveModal('ONE_TIME_CONSENT');
+                            return;
+                        }
+                        if (data.consented) {
+                            sessionStorage.setItem(consentCacheKey, 'true');
+                        }
+                    } else {
+                        if (mounted) {
+                            setActiveModal('ONE_TIME_CONSENT');
+                            return;
+                        }
                     }
-                } else {
-                    // If status endpoint returns error, ensure student is presented with consent
+                } catch (err) {
+                    console.warn('Consent status check offline or failed, presenting consent:', err);
                     if (mounted) {
                         setActiveModal('ONE_TIME_CONSENT');
                         return;
                     }
-                }
-            } catch (err) {
-                console.warn('Consent status check offline or failed, presenting consent:', err);
-                if (mounted) {
-                    setActiveModal('ONE_TIME_CONSENT');
-                    return;
                 }
             }
 
@@ -56,7 +62,7 @@ export function useStudentPrivacy(rollNumber?: string | null) {
         return () => {
             mounted = false;
         };
-    }, [roll]);
+    }, [roll, consentCacheKey]);
 
     const handleForm1Continue = useCallback(() => {
         sessionStorage.setItem(SESSION_NOTICE_KEY, 'true');
@@ -82,17 +88,19 @@ export function useStudentPrivacy(rollNumber?: string | null) {
                 }),
             });
             if (!res.ok) throw new Error('Failed to record consent on server');
+            sessionStorage.setItem(consentCacheKey, 'true');
             sessionStorage.setItem(SESSION_NOTICE_KEY, 'true');
             setActiveModal(null);
         } catch (err) {
             console.error('Failed to submit consent:', err);
             // Fallback gracefully so the student can continue work
+            sessionStorage.setItem(consentCacheKey, 'true');
             sessionStorage.setItem(SESSION_NOTICE_KEY, 'true');
             setActiveModal(null);
         } finally {
             setSaving(false);
         }
-    }, [roll]);
+    }, [roll, consentCacheKey]);
 
     const handleForm2Refuse = useCallback(() => {
         // As defined in the specification, redirect away from restricted workspace if refused

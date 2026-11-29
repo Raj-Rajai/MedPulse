@@ -26,30 +26,29 @@ export class AdminModel {
 
     async getStats(): Promise<Row> {
         const [
-            totalStudents,
-            activeStudents,
-            totalFamilies,
-            totalMembers,
-            totalFollowups,
-            totalColleges,
-            totalHtn,
-            totalDm,
-            totalAnaemia,
-            totalMalnutrition,
+            countsRow,
+            memberBurdenRow,
             collegesBreakdown,
             recentFamilies,
             recentFollowups,
         ] = await Promise.all([
-            this.db.queryOne('SELECT COUNT(*) as c FROM students'),
-            this.db.queryOne("SELECT COUNT(*) as c FROM students WHERE status = 'Active'"),
-            this.db.queryOne('SELECT COUNT(*) as c FROM families'),
-            this.db.queryOne('SELECT COUNT(*) as c FROM family_members'),
-            this.db.queryOne('SELECT COUNT(*) as c FROM follow_ups'),
-            this.db.queryOne('SELECT COUNT(*) as c FROM colleges'),
-            this.db.queryOne("SELECT COUNT(*) as c FROM family_members WHERE has_htn = 'Y'"),
-            this.db.queryOne("SELECT COUNT(*) as c FROM family_members WHERE has_dm = 'Y'"),
-            this.db.queryOne("SELECT COUNT(*) as c FROM family_members WHERE has_anaemia = 'Y'"),
-            this.db.queryOne("SELECT COUNT(*) as c FROM family_members WHERE is_underweight = 'Y' OR is_wasting = 'Y' OR is_severe_wasting = 'Y'"),
+            this.db.queryOne(`
+                SELECT
+                    (SELECT COUNT(*) FROM students) AS total_students,
+                    (SELECT COUNT(*) FROM students WHERE status = 'Active') AS active_students,
+                    (SELECT COUNT(*) FROM families) AS total_families,
+                    (SELECT COUNT(*) FROM follow_ups) AS total_followups,
+                    (SELECT COUNT(*) FROM colleges) AS total_colleges
+            `),
+            this.db.queryOne(`
+                SELECT
+                    COUNT(*) AS total_members,
+                    COUNT(*) FILTER (WHERE has_htn = 'Y') AS total_htn,
+                    COUNT(*) FILTER (WHERE has_dm = 'Y') AS total_dm,
+                    COUNT(*) FILTER (WHERE has_anaemia = 'Y') AS total_anaemia,
+                    COUNT(*) FILTER (WHERE is_underweight = 'Y' OR is_wasting = 'Y' OR is_severe_wasting = 'Y') AS total_malnutrition
+                FROM family_members
+            `),
             this.db.queryAll(`
                 SELECT c.id, c.name, c.code, c.city, c.state,
                        (SELECT COUNT(*) FROM students s WHERE s.college_id = c.id) as students_count,
@@ -81,18 +80,18 @@ export class AdminModel {
 
         return {
             overview: {
-                total_students: totalStudents?.c || 0,
-                active_students: activeStudents?.c || 0,
-                total_families: totalFamilies?.c || 0,
-                total_members: totalMembers?.c || 0,
-                total_followups: totalFollowups?.c || 0,
-                total_colleges: totalColleges?.c || 0,
+                total_students: countsRow?.total_students || 0,
+                active_students: countsRow?.active_students || 0,
+                total_families: countsRow?.total_families || 0,
+                total_members: memberBurdenRow?.total_members || 0,
+                total_followups: countsRow?.total_followups || 0,
+                total_colleges: countsRow?.total_colleges || 0,
             },
             burden: {
-                total_htn: totalHtn?.c || 0,
-                total_dm: totalDm?.c || 0,
-                total_anaemia: totalAnaemia?.c || 0,
-                total_malnutrition: totalMalnutrition?.c || 0,
+                total_htn: memberBurdenRow?.total_htn || 0,
+                total_dm: memberBurdenRow?.total_dm || 0,
+                total_anaemia: memberBurdenRow?.total_anaemia || 0,
+                total_malnutrition: memberBurdenRow?.total_malnutrition || 0,
             },
             colleges: cleanList(collegesBreakdown),
             recent_families: cleanList(recentFamilies),

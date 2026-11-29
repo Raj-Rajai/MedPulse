@@ -1,7 +1,7 @@
 /**
  * The eight analytics charts, with the same Chart.js configuration as student/analytics.html.
  */
-import Chart from 'chart.js/auto';
+import Chart from '../../../shared/chart';
 import type { Member } from './AnalyticsApp';
 
 export type ChartKey = 'bmi' | 'ncdAge' | 'longitudinal' | 'bp' | 'anaemia' | 'conditions' | 'calorie' | 'work';

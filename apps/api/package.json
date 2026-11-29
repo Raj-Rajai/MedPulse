@@ -21,6 +21,7 @@
     "@types/finalhandler": "^1.2.4",
     "@types/node": "^26.6.10",
     "@types/pdfkit": "^0.17.7",
+    "compression": "^1.8.2",
     "dotenv": "^18.0.10",
     "express": "^5.3.0",
     "finalhandler": "^2.1.1",
@@ -35,6 +36,7 @@
     "node": ">=22.5.0"
   },
   "devDependencies": {
+    "@types/compression": "^1.8.1",
     "@types/pg": "^8.23.1",
     "prisma": "^6.19.3"
   }

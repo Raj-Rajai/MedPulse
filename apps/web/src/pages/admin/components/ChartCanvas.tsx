@@ -1,6 +1,6 @@
 /** A Chart.js chart on a canvas, rebuilt whenever its config changes and destroyed on unmount. */
 import { useEffect, useRef } from 'react';
-import Chart, { type ChartConfiguration } from 'chart.js/auto';
+import Chart, { type ChartConfiguration } from '../../../shared/chart';
 
 Chart.defaults.font.family = "'Inter', system-ui, -apple-system, 'Segoe UI', sans-serif";
 Chart.defaults.font.size = 12;
