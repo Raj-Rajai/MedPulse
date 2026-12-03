@@ -32,6 +32,44 @@ npm start                     # http://localhost:3000
 ```
 Environment: `DATABASE_URL`, `PORT`, `MEDPULSE_FRONTEND_DIR`, `MEDPULSE_ROOT`.
 
+## Home page, sign-in pages and portal subdomains
+
+**Home page.** `/` on the main domain is the MedPulseOS home page: a hero plus one card per portal.
+
+**Separate sign-in pages.** Each portal has its own sign-in page that signs in that role only:
+`/student/login`, `/admin/login`, `/patient/login`, `/hospital/login` (or `/login` on the portal's own
+subdomain). The old shared `/login.html?admin=1` style links still work and forward to the right page.
+`/register` opens the admin sign-in, because faculty register students.
+
+**Subdomains.** Each portal can also run on its own subdomain from the same server and build:
+
+| Host | Opens at `/` | Sign-in |
+|---|---|---|
+| `medpulseos.com` (and `www.`) | home page | (links to each portal) |
+| `student.medpulseos.com` | student portal (`/profile.html`) | `/login` |
+| `admin.medpulseos.com` | admin console | `/login` |
+| `patient.medpulseos.com` | patient portal | `/login` |
+| `hospital.medpulseos.com` | hospital portal | `/login` |
+
+If the first label of the host is a portal name, that host serves only that portal. Any other host
+(`*.onrender.com`, `localhost`) keeps the all-in-one layout with every portal under its own path. On a portal host:
+
+- pages that belong to another portal redirect to that portal's host;
+- the API only signs in that portal's role (`403` otherwise). Session cookies are host-only, so a
+  session on one portal is never sent to another.
+
+Set `MEDPULSE_PORTAL_DOMAIN=medpulseos.com` so the home page's portal links (and any old portal URL opened on
+the main domain) go to the subdomains. Without it, they open in place on the same host.
+
+Deployment: point the main domain, `www.` and the four subdomains (or `*.<domain>`) at the server and proxy them
+to the app with `proxy_set_header Host $host`. See [deploy/nginx/medpulse-portals.conf](deploy/nginx/medpulse-portals.conf).
+Don't host the all-in-one site on a domain that itself starts with `admin.`, `student.`, `patient.` or `hospital.`.
+
+Local testing needs no DNS, because browsers resolve `*.localhost` to your machine:
+`http://localhost:3000` (home), `http://admin.localhost:3000` (after `npm start`), or port `5173` with `npm run dev`.
+
+Routing tests (after building the API): `node --test apps/api/test/portal-hosts.test.cjs`
+
 ## Member identity on local and hosted servers
 
 The backend assigns every saved family member a permanent `medpulse_id` (for example,

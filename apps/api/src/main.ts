@@ -76,10 +76,11 @@ async function bootstrap() {
     console.log(`====================================================`);
     console.log(`🏥 MedPulse Community Health Platform (NestJS + TypeScript)`);
     console.log(`🚀 Server running at: http://localhost:${PORT}`);
-    console.log(`👨‍⚕️ Student Portal:    http://localhost:${PORT}/student/family-manage.html`);
-    console.log(`👑 Admin Command:     http://localhost:${PORT}/admin/admin.html`);
-    console.log(`🏥 Patient Portal:    http://localhost:${PORT}/patient/patient.html`);
-    console.log(`🏨 Hospital Portal:   http://localhost:${PORT}/hospital/hospital.html`);
+    console.log(`🏠 Home (portal chooser): http://localhost:${PORT}/`);
+    console.log(`👨‍⚕️ Student sign-in:     http://localhost:${PORT}/student/login   (or http://student.localhost:${PORT})`);
+    console.log(`👑 Admin sign-in:       http://localhost:${PORT}/admin/login     (or http://admin.localhost:${PORT})`);
+    console.log(`🏥 Patient sign-in:     http://localhost:${PORT}/patient/login   (or http://patient.localhost:${PORT})`);
+    console.log(`🏨 Hospital sign-in:    http://localhost:${PORT}/hospital/login  (or http://hospital.localhost:${PORT})`);
     console.log(`====================================================`);
 }
 

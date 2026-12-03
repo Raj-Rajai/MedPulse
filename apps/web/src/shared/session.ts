@@ -2,6 +2,8 @@
  * Session storage for the four portals (same localStorage keys and validity checks as
  * the original frontend/shared/auth-guard.js, so existing browser sessions keep working).
  */
+
+import { loginUrl } from './portal-host';
 export interface StudentSession {
     id?: number;
     roll_number?: string;
@@ -82,19 +84,19 @@ async function endSession(role: string, redirect: string): Promise<void> {
 
 export function logout(): void {
     clearUser();
-    void endSession('student', '/login.html');
+    void endSession('student', loginUrl('student'));
 }
 export function logoutAdmin(): void {
     clearAdmin();
-    void endSession('admin', '/login.html?admin=1');
+    void endSession('admin', loginUrl('admin'));
 }
 export function logoutPatient(): void {
     clearPatient();
-    void endSession('patient', '/login.html?patient=1');
+    void endSession('patient', loginUrl('patient'));
 }
 export function logoutHospitalAdmin(): void {
     clearHospitalAdmin();
-    void endSession('hospital', '/login.html?hospital=1');
+    void endSession('hospital', loginUrl('hospital'));
 }
 
 /** The same object the original exposed as window.MedPulseAuth. */

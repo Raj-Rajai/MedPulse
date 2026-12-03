@@ -2,6 +2,7 @@
  * Signed-in user badge at the bottom of the dark sidebar (renderSidebarUserBadge in
  * frontend/shared/auth-guard.js). Renders inside the page's `#authNavArea` container.
  */
+import { loginUrl } from './portal-host';
 import { pageKind } from './auth-guard';
 import {
     getAdmin, getHospitalAdmin, getPatient, getUser,
@@ -79,7 +80,7 @@ export function SidebarUserBadge() {
     const hosp = getHospitalAdmin();
 
     if (isHospitalPage || (hosp && !user && !admin && !patient)) {
-        if (!hosp) return <SignInLink href="/login.html?hospital=1" label="Hospital Sign In" title="Hospital Sign In" />;
+        if (!hosp) return <SignInLink href={loginUrl('hospital')} label="Hospital Sign In" title="Hospital Sign In" />;
         const name = String(hosp.name || hosp.username);
         const role = String(hosp.role || 'Hospital Staff');
         const h = String(hosp.hospital_name || 'SAL Hospital');
@@ -98,7 +99,7 @@ export function SidebarUserBadge() {
     }
 
     if (isPatientPage || (patient && !user && !admin)) {
-        if (!patient) return <SignInLink href="/login.html?patient=1" label="Patient Sign In" title="Patient Sign In" />;
+        if (!patient) return <SignInLink href={loginUrl('patient')} label="Patient Sign In" title="Patient Sign In" />;
         const name = String(patient.name || patient.patient_uid);
         const model = String(patient.model_type || 'Patient');
         return (
@@ -116,7 +117,7 @@ export function SidebarUserBadge() {
     }
 
     if (isAdminPage || (admin && !user)) {
-        if (!admin) return <SignInLink href="/login.html?admin=1" label="Admin Sign In" title="Faculty Sign In" />;
+        if (!admin) return <SignInLink href={loginUrl('admin')} label="Admin Sign In" title="Faculty Sign In" />;
         const name = String(admin.name || 'Faculty Administrator');
         const role = String(admin.role || 'Super Admin');
         return (
@@ -133,7 +134,7 @@ export function SidebarUserBadge() {
         );
     }
 
-    if (!user) return <SignInLink href="/login.html" label="Sign In" title="Sign In" />;
+    if (!user) return <SignInLink href={loginUrl('student')} label="Sign In" title="Sign In" />;
     const displayName = String(user.name || 'Roll ' + user.roll_number);
     const displayRole = user.batch_year ? String(user.batch_year).split(' ')[0] + ' MBBS' : 'Medical Cadet';
     const rollNum = String(user.roll_number || '235');

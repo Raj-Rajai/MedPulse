@@ -3,6 +3,7 @@
  * /login.html#admin straight away (meta refresh + location.replace), exactly like the original;
  * this is the markup the original page rendered underneath.
  */
+import { loginUrl } from '../../shared/portal-host';
 import { useEffect, useState } from 'react';
 import { BodyPortal, removePreloadTransitions } from './page-utils';
 import { StudentRegisterForm, type AuthAlerts } from './StudentRegisterForm';
@@ -50,7 +51,7 @@ export function RegisterApp() {
                         {/* Auth Mode Switcher */}
                         <div className="auth-mode-nav state-register" id="authModeNav">
                             <div className="auth-mode-glider" id="authModeGlider" />
-                            <button type="button" className="auth-mode-btn" id="tabSignIn" onClick={() => { window.location.href = '/login.html'; }}>
+                            <button type="button" className="auth-mode-btn" id="tabSignIn" onClick={() => { window.location.href = loginUrl('student'); }}>
                                 <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round">
                                     <rect width="18" height="11" x="3" y="11" rx="2" ry="2" />
                                     <path d="M7 11V7a5 5 0 0 1 10 0v4" />
@@ -97,7 +98,7 @@ export function RegisterApp() {
 
                             <div style={{ textAlign: 'center' }}>
                                 <p style={{ fontSize: '0.82rem', color: 'var(--text-secondary)' }}>
-                                    Already registered? <a href="/login.html" style={{ color: 'var(--accent)', fontWeight: 650, textDecoration: 'underline' }}>Sign In to Portal {'→'}</a>
+                                    Already registered? <a href={loginUrl('student')} style={{ color: 'var(--accent)', fontWeight: 650, textDecoration: 'underline' }}>Sign In to Portal {'→'}</a>
                                 </p>
                             </div>
                         </div>

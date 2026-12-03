@@ -7,6 +7,7 @@ import {
     getAdmin, getHospitalAdmin, getPatient, getUser,
     logout, logoutAdmin, logoutHospitalAdmin, logoutPatient, MedPulseAuth,
 } from './session';
+import { hostPortal, loginUrl } from './portal-host';
 
 const PUBLIC_PATHS = ['/login.html', '/register.html'];
 
@@ -27,12 +28,17 @@ export interface PageKind {
 
 export function pageKind(pathname = window.location.pathname): PageKind {
     const p = normalizePath(pathname);
+    const isPublicPage = PUBLIC_PATHS.includes(p) || p === '/login' || p === '/register' ||
+        /^\/(student|admin|patient|hospital)\/login(\.html)?$/.test(p);
+    // On a dedicated portal host (admin.<domain>, ...) every non-public page belongs to that portal,
+    // including "/", which the server answers with the portal's own page.
+    const dedicated = isPublicPage ? null : hostPortal();
     return {
         path: p,
-        isPublicPage: PUBLIC_PATHS.includes(p) || p === '/login' || p === '/register',
-        isAdminPage: p === '/admin.html' || p === '/admin' || p === '/admin/' || p.startsWith('/admin/'),
-        isPatientPage: p === '/patient.html' || p === '/patient' || p === '/patient/' || p.startsWith('/patient/'),
-        isHospitalPage: p === '/hospital.html' || p === '/hospital' || p === '/hospital/' || p.startsWith('/hospital/'),
+        isPublicPage,
+        isAdminPage: dedicated === 'admin' || p === '/admin.html' || p === '/admin' || p === '/admin/' || p.startsWith('/admin/'),
+        isPatientPage: dedicated === 'patient' || p === '/patient.html' || p === '/patient' || p === '/patient/' || p.startsWith('/patient/'),
+        isHospitalPage: dedicated === 'hospital' || p === '/hospital.html' || p === '/hospital' || p === '/hospital/' || p.startsWith('/hospital/'),
     };
 }
 
@@ -50,18 +56,18 @@ let installed = false;
 export function installAuthGuard(): boolean {
     const kind = pageKind();
     const { isPublicPage, isAdminPage, isPatientPage, isHospitalPage } = kind;
-    const here = encodeURIComponent(window.location.pathname + window.location.search);
+    const here = window.location.pathname + window.location.search;
     const user = getUser();
     const admin = getAdmin();
     const patient = getPatient();
     const hospitalAdmin = getHospitalAdmin();
 
     // 1. Route protection
-    if (isAdminPage && !admin) return block('/login.html?admin=1&redirect=' + here);
-    if (isPatientPage && !patient && !admin) return block('/login.html?patient=1&redirect=' + here);
-    if (isHospitalPage && !hospitalAdmin && !admin) return block('/login.html?hospital=1&redirect=' + here);
+    if (isAdminPage && !admin) return block(loginUrl('admin', { redirect: here }));
+    if (isPatientPage && !patient && !admin) return block(loginUrl('patient', { redirect: here }));
+    if (isHospitalPage && !hospitalAdmin && !admin) return block(loginUrl('hospital', { redirect: here }));
     if (!isPublicPage && !isAdminPage && !isPatientPage && !isHospitalPage && !user && !admin) {
-        return block('/login.html?redirect=' + here);
+        return block(loginUrl('student', { redirect: here }));
     }
 
     if (installed) return true;
@@ -88,25 +94,25 @@ export function installAuthGuard(): boolean {
             if (response.status === 401 && (url.includes('/api/admin/') || isAdminPage) && !url.includes('/api/admin/login')) {
                 console.warn('[MedPulse Auth] Admin session expired or invalid. Redirecting to admin login.');
                 localStorage.removeItem('medpulse_admin');
-                if (isAdminPage) window.location.replace('/login.html?admin=1&session_expired=1');
+                if (isAdminPage) window.location.replace(loginUrl('admin', { session_expired: '1' }));
             } else if (response.status === 401 && (url.includes('/api/hospital/') || isHospitalPage) && !url.includes('/api/hospital/login')) {
                 console.warn('[MedPulse Auth] Hospital session expired. Redirecting to hospital login.');
                 localStorage.removeItem('medpulse_hospital_admin');
-                window.location.replace('/login.html?hospital=1&session_expired=1');
+                window.location.replace(loginUrl('hospital', { session_expired: '1' }));
             } else if (
                 response.status === 401 && (url.includes('/api/patient/') || isPatientPage) &&
                 !url.includes('/api/patient/login') && !url.includes('/api/patient/register')
             ) {
                 console.warn('[MedPulse Auth] Patient session expired. Redirecting to patient login.');
                 localStorage.removeItem('medpulse_patient');
-                window.location.replace('/login.html?patient=1&session_expired=1');
+                window.location.replace(loginUrl('patient', { session_expired: '1' }));
             } else if (
                 response.status === 401 && !isPublicPage && !isAdminPage && !isPatientPage && !isHospitalPage &&
                 !url.includes('/api/auth/login') && !url.includes('/api/auth/register')
             ) {
                 console.warn('[MedPulse Auth] Session invalidated or unauthorized. Redirecting to login.');
                 localStorage.removeItem('medpulse_user');
-                window.location.replace('/login.html?session_expired=1');
+                window.location.replace(loginUrl('student', { session_expired: '1' }));
             }
             return response;
         });

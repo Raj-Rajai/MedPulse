@@ -7,6 +7,7 @@ import type { FormValues } from './types';
 import { createStudyKit } from './studyFields';
 import { FamilyStudyFormSections } from './FamilyStudyFormSections';
 import type { FamilyStudyData } from './studyTypes';
+import { loginUrl } from '../../../shared/portal-host';
 
 const display = (open: boolean) => ({ display: open ? 'flex' : 'none' });
 const closeX = { fontSize: '0.8rem', padding: '0.25rem 0.5rem' };
@@ -417,7 +418,7 @@ export function ProvisionModal(p: ProvisionProps) {
                             <div><strong>Patient UID:</strong> <span id="provResUid" style={{ color: '#0284c7', fontWeight: 700 }}>{r ? r.uid : '-'}</span></div>
                             <div><strong>Login Phone:</strong> <span id="provResPhone" style={{ fontWeight: 700 }}>{r ? r.phone : '-'}</span></div>
                             <div><strong>Login PIN:</strong> <span id="provResPin" style={{ color: '#d97706', fontWeight: 700 }}>{r ? r.pin : '1234'}</span></div>
-                            <div><strong>Portal Link:</strong> <span id="provResUrl">{r ? r.url : '/login.html?patient=1'}</span></div>
+                            <div><strong>Portal Link:</strong> <span id="provResUrl">{r ? r.url : loginUrl('patient')}</span></div>
                         </div>
                     </div>
 
@@ -426,7 +427,7 @@ export function ProvisionModal(p: ProvisionProps) {
                             {p.copied ? '✅ Copied to Clipboard!' : '📋 Copy Patient Credentials'}
                         </button>
                         <div style={{ display: 'flex', gap: '0.5rem' }}>
-                            <a href="/login.html?patient=1" target="_blank" className="btn btn-secondary" style={{ fontSize: '0.8rem', textDecoration: 'none' }}>
+                            <a href={loginUrl('patient')} target="_blank" className="btn btn-secondary" style={{ fontSize: '0.8rem', textDecoration: 'none' }}>
                                 🔗 Open Portal
                             </a>
                             <button type="button" className="btn btn-primary" onClick={p.onClose}>

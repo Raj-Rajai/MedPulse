@@ -3,9 +3,10 @@ import { storeSessionPreview } from '../../shared/session';
  * login.html: student / faculty admin / patient / hospital sign-in (plus patient registration).
  * Port of the inline scripts of frontend/shared/login.html.
  */
-import { useCallback, useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type FormEvent, type MouseEvent, type KeyboardEvent, type ClipboardEvent } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type FormEvent, type KeyboardEvent, type ClipboardEvent } from 'react';
 import { BodyPortal, removePreloadTransitions, runWhenActive } from './page-utils';
 import { StudentRegisterForm, type AuthAlerts } from './StudentRegisterForm';
+import { homeUrl, loginUrl, type Portal } from '../../shared/portal-host';
 
 /** Demo sign-in buttons only appear in `npm run dev`, never on the deployed site. */
 const SHOW_DEMO = import.meta.env.DEV;
@@ -47,16 +48,8 @@ interface ReferralResponse extends ApiError {
 
 const ARROW = '→';
 
-/** The mode the URL asks for (hash or query), same precedence as the original. */
-function modeFromUrl(): AuthMode {
-    const hash = window.location.hash;
-    const params = new URLSearchParams(window.location.search);
-    if (hash === '#admin' || params.get('admin') === '1') return 'admin';
-    if (hash === '#patient' || params.get('patient') === '1') return 'patient';
-    if (hash === '#hospital' || params.get('hospital') === '1') return 'hospital';
-    return 'login';
-}
-
+const MODE_PORTAL: Record<AuthMode, Portal> = { login: 'student', admin: 'admin', patient: 'patient', hospital: 'hospital' };
+const PORTAL_MODE: Record<Portal, AuthMode> = { student: 'login', admin: 'admin', patient: 'patient', hospital: 'hospital' };
 const MODE_VIEW: Record<AuthMode, { icon: string; background: string; boxShadow: string; title: string; subtitle: string; focus: string }> = {
     login: {
         icon: '👨‍⚕',
@@ -125,8 +118,10 @@ interface FeedbackState {
     error?: string;
 }
 
-export function LoginApp() {
-    const [mode, setMode] = useState<AuthMode>(modeFromUrl);
+/** One sign-in page per portal: /student/login, /admin/login, /patient/login, /hospital/login. */
+export function LoginApp({ portal }: { portal: Portal }) {
+    const ownMode = PORTAL_MODE[portal];
+    const [mode, setMode] = useState<AuthMode>(ownMode);
     const [patientSub, setPatientSub] = useState<PatientSubMode>('login');
     const [alert, setAlert] = useState<{ text: string; shown: boolean }>({ text: '', shown: false });
     const [success, setSuccess] = useState<{ text: string; shown: boolean }>({ text: '', shown: false });
@@ -184,12 +179,17 @@ export function LoginApp() {
 
     const setAuthMode = useCallback((next: AuthMode | 'register') => {
         const m: AuthMode = next === 'register' ? 'admin' : next;
+        // Other roles sign in on their own page.
+        if (MODE_PORTAL[m] !== portal) {
+            window.location.href = loginUrl(MODE_PORTAL[m]);
+            return;
+        }
         hideAlerts();
         setMode(m);
         setPaneSeq((s) => s + 1);
         history.replaceState(null, '', '#' + m);
         focus(MODE_VIEW[m].focus);
-    }, [hideAlerts]);
+    }, [hideAlerts, portal]);
 
     const switchPatientSubMode = (sub: PatientSubMode) => {
         setPatientSub(sub);
@@ -219,7 +219,7 @@ export function LoginApp() {
     useEffect(() => {
         removePreloadTransitions();
         return runWhenActive(() => {
-            const initial = modeFromUrl();
+            const initial = ownMode;
             setAuthMode(initial);
             const params = new URLSearchParams(window.location.search);
             if (params.get('session_expired')) {
@@ -235,7 +235,7 @@ export function LoginApp() {
                 }
             }
         });
-    }, [setAuthMode]);
+    }, [setAuthMode, ownMode]);
 
     useEffect(() => () => window.clearTimeout(referralTimer.current), []);
 
@@ -635,10 +635,6 @@ export function LoginApp() {
         void handleHospitalLogin('hosp_superadmin', '8888');
     };
 
-    const backToStudent = (e: MouseEvent) => {
-        e.preventDefault();
-        setAuthMode('login');
-    };
 
     const paneClass = (m: AuthMode) => (mode === m ? `auth-pane active ${m === 'login' ? 'slide-left' : 'slide-right'}` : 'auth-pane');
     const paneRef = (m: string) => (el: HTMLDivElement | null) => {
@@ -653,7 +649,7 @@ export function LoginApp() {
                 <div className={wrapperRegister ? 'login-wrapper mode-register' : 'login-wrapper'} id="loginWrapper">
 
                     {/* MedPulse Brand Header */}
-                    <a href="/" className="login-brand-header" title="SAL Education by MedPulse">
+                    <a href={homeUrl()} className="login-brand-header" title="MedPulseOS home">
                         <div className="login-brand-icon">
                             <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round">
                                 <path d="M22 12h-4l-3 9L9 3l-3 9H2" />
@@ -685,38 +681,6 @@ export function LoginApp() {
                             />
                         ) : (
                             <>
-                                {/* Auth Mode Switcher */}
-                                <div className={`auth-mode-nav four-items state-${mode}`} id="authModeNav">
-                            <div className="auth-mode-glider" id="authModeGlider" style={{ opacity: 1 }} />
-                            <button type="button" className={mode === 'login' ? 'auth-mode-btn active' : 'auth-mode-btn'} id="tabSignIn" onClick={() => setAuthMode('login')}>
-                                <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round">
-                                    <path d="M22 10v6M2 10l10-5 10 5-10 5z" />
-                                    <path d="M6 12v5c3 3 9 3 12 0v-5" />
-                                </svg>
-                                <span>Student</span>
-                            </button>
-                            <button type="button" className={mode === 'admin' ? 'auth-mode-btn active' : 'auth-mode-btn'} id="tabAdmin" onClick={() => setAuthMode('admin')}>
-                                <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round">
-                                    <path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z" />
-                                </svg>
-                                <span>Admin</span>
-                            </button>
-                            <button type="button" className={mode === 'patient' ? 'auth-mode-btn active' : 'auth-mode-btn'} id="tabPatient" onClick={() => setAuthMode('patient')}>
-                                <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round">
-                                    <path d="M19 14c1.49-1.46 3-3.21 3-5.5A5.5 5.5 0 0 0 16.5 3c-1.76 0-3 .5-4.5 2-1.5-1.5-2.74-2-4.5-2A5.5 5.5 0 0 0 2 8.5c0 2.3 1.5 4.05 3 5.5l7 7Z" />
-                                </svg>
-                                <span>Patient</span>
-                            </button>
-                            <button type="button" className={mode === 'hospital' ? 'auth-mode-btn active' : 'auth-mode-btn'} id="tabHospital" onClick={() => setAuthMode('hospital')}>
-                                <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round">
-                                    <rect x="3" y="3" width="18" height="18" rx="2" />
-                                    <path d="M12 8v8" />
-                                    <path d="M8 12h8" />
-                                </svg>
-                                <span>Hospital</span>
-                            </button>
-                        </div>
-
                         {/* Header */}
                         <div style={{ textAlign: 'center', marginBottom: 20 }}>
                             <div
@@ -782,7 +746,7 @@ export function LoginApp() {
 
                             <div style={{ textAlign: 'center' }}>
                                 <p style={{ fontSize: '0.82rem', color: 'var(--text-secondary)' }}>
-                                    Already registered? <a href="javascript:void(0)" onClick={backToStudent} style={linkStyle}>Sign In to Portal {ARROW}</a>
+                                    Already registered? <a href={loginUrl('student')} style={linkStyle}>Sign In to Portal {ARROW}</a>
                                 </p>
                             </div>
                         </div>
@@ -824,7 +788,7 @@ export function LoginApp() {
 </>)}
 
                                 <p style={{ fontSize: '0.82rem', color: 'var(--text-secondary)' }}>
-                                    Medical trainee? <a href="javascript:void(0)" onClick={backToStudent} style={linkStyle}>Return to Student Portal {ARROW}</a>
+                                    Wrong portal? <a href={homeUrl()} style={linkStyle}>Choose another portal {ARROW}</a>
                                 </p>
                             </div>
                         </div>
@@ -957,7 +921,7 @@ export function LoginApp() {
 
                             <div style={{ textAlign: 'center' }}>
                                 <p style={{ fontSize: '0.82rem', color: 'var(--text-secondary)' }}>
-                                    Medical Trainee or Faculty? <a href="javascript:void(0)" onClick={backToStudent} style={linkStyle}>Return to Student Portal {ARROW}</a>
+                                    Wrong portal? <a href={homeUrl()} style={linkStyle}>Choose another portal {ARROW}</a>
                                 </p>
                             </div>
                         </div>
@@ -1007,7 +971,7 @@ export function LoginApp() {
 </>)}
 
                                 <p style={{ fontSize: '0.82rem', color: 'var(--text-secondary)' }}>
-                                    Medical Trainee or Patient? <a href="javascript:void(0)" onClick={backToStudent} style={linkStyle}>Return to Student Portal {ARROW}</a>
+                                    Wrong portal? <a href={homeUrl()} style={linkStyle}>Choose another portal {ARROW}</a>
                                 </p>
                             </div>
                         </div>

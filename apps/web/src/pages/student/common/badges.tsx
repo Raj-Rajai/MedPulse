@@ -2,6 +2,7 @@
  * Sidebar user badges. Each original page replaced the auth-guard badge with its own
  * initAuth() markup; the variants below reproduce those exactly.
  */
+import { loginUrl } from '../../../shared/portal-host';
 import { MedPulseAuth, type StudentSession } from '../../../shared/session';
 
 export const isCollapsed = () =>
@@ -46,7 +47,7 @@ function PersonIcon() {
 
 export function SignInLink() {
     return (
-        <a href="/login.html" className="sidebar-login-link" title="Sign In">
+        <a href={loginUrl('student')} className="sidebar-login-link" title="Sign In">
             <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round">
                 <rect width="18" height="11" x="3" y="11" rx="2" ry="2" />
                 <path d="M7 11V7a5 5 0 0 1 10 0v4" />
@@ -59,7 +60,7 @@ export function SignInLink() {
 /** schedule.html's signed-out variant. */
 export function StudentSignInLink() {
     return (
-        <a href="/login.html" className="sidebar-login-link" title="Student Sign In">
+        <a href={loginUrl('student')} className="sidebar-login-link" title="Student Sign In">
             <div className="login-icon-box">
                 <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round">
                     <path d="M15 3h4a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2h-4" />

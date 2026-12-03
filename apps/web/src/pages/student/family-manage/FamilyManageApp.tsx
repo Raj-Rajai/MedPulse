@@ -22,6 +22,7 @@ import { DEFAULT_STUDY_DATA, type FamilyStudyData } from './studyTypes';
 import { extractStudyData, persistStudyDataLocally, encodeNotesPayload } from './studyStorage';
 import { createStudyKit as createStudyKitHelper } from './studyFields';
 import { FamilyStudyFormSections } from './FamilyStudyFormSections';
+import { absoluteUrl, loginUrl } from '../../../shared/portal-host';
 
 const FamilyJournalExportModal = lazy(() =>
     import('./FamilyJournalExportModal').then((m) => ({ default: m.FamilyJournalExportModal })),
@@ -960,7 +961,7 @@ export function FamilyManageApp() {
             setProvResult({
                 message: data.message || 'Account successfully generated and linked!',
                 name: data.name || name, uid: data.patient_uid || '-', phone: data.phone || '-', pin: data.alreadyExists ? 'Unchanged — use the patient’s existing PIN' : data.pin || pin || '1234',
-                url: `${window.location.origin}/login.html?patient=1`,
+                url: absoluteUrl(loginUrl('patient')),
             });
             showToast(data.message || 'Patient account ready!', 'success');
         } catch (err) {
@@ -971,7 +972,7 @@ export function FamilyManageApp() {
     };
     const copyProvisionCredentials = () => {
         const r = provResult;
-        const url = `${window.location.origin}/login.html?patient=1`;
+        const url = absoluteUrl(loginUrl('patient'));
         const text = `🏥 MedPulse Patient Health Portal Access\n\nPatient: ${r ? r.name : '-'}\nPatient UID: ${r ? r.uid : '-'}\nLogin Phone: ${r ? r.phone : '-'}\nAccess PIN: ${r ? r.pin : '1234'}\nPortal Link: ${url}`;
         navigator.clipboard.writeText(text).then(() => {
             setCopied(true);

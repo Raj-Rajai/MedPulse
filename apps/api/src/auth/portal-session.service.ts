@@ -3,6 +3,7 @@ import { createHash, randomBytes } from 'node:crypto';
 import type { Request } from 'express';
 import { DatabaseService } from '../database/database.service';
 import { fail } from '../common/http-error';
+import { portalForHost } from '../portals/portal-hosts';
 
 export type PortalRole = 'student' | 'admin' | 'patient' | 'hospital';
 const cookieName = (role: PortalRole) => `mp_${role}_session`;
@@ -23,6 +24,11 @@ export class PortalSessionService {
     }
 
     async issue(req: Request, role: PortalRole, actorId: number): Promise<void> {
+        // A dedicated portal host (e.g. admin.<domain>) only signs in its own role.
+        const hostPortal = portalForHost(req.headers.host);
+        if (hostPortal && hostPortal !== role) {
+            throw fail(403, `Please sign in to the ${role} portal from its own address.`);
+        }
         for (const existingRole of ['student', 'admin', 'patient', 'hospital'] as const) {
             await this.revoke(req, existingRole);
         }

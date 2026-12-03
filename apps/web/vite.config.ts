@@ -3,6 +3,7 @@ import react from '@vitejs/plugin-react';
 import { resolve } from 'node:path';
 import { existsSync, readdirSync, statSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
+import type { ServerResponse } from 'node:http';
 
 const __dirname = fileURLToPath(new URL('.', import.meta.url));
 
@@ -23,8 +24,8 @@ for (const dir of readdirSync(pagesDir)) {
 /** Match the page aliases and shared public files served by the API in production. */
 function portalDevRoutes(): Plugin {
     const aliases: Record<string, string> = {
-        '/login.html': '/shared/login.html',
-        '/register.html': '/shared/register.html',
+        '/': '/shared/home.html',
+        '/home.html': '/shared/home.html',
         '/index.html': '/student/index.html',
         '/admin.html': '/admin/admin.html',
         '/hospital.html': '/hospital/hospital.html',
@@ -35,31 +36,84 @@ function portalDevRoutes(): Plugin {
     }
     for (const [portal, page] of Object.entries({ admin: 'admin', hospital: 'hospital', patient: 'patient', student: 'profile' })) {
         aliases[`/${portal}`] = aliases[`/${portal}/`] = `/${portal}/${page}.html`;
+        aliases[`/${portal}/login`] = `/${portal}/login.html`;
     }
     const redirects: Record<string, string> = {
-        '/': '/profile.html',
-        '/login': '/login.html',
-        '/register': '/register.html',
-        '/student/login': '/login.html',
-        '/admin/login': '/login.html?admin=1',
-        '/hospital/login': '/login.html?hospital=1',
-        '/patient/login': '/login.html?patient=1',
+        '/register': '/admin/login',
+        '/register.html': '/admin/login',
         '/attendance': '/profile.html',
         '/attendance.html': '/profile.html',
         '/student/attendance.html': '/profile.html',
     };
     const sharedPublic = resolve(__dirname, 'public/shared');
+
+    // Portal subdomains (admin.localhost:5173, ...), same rules as apps/api/src/portals/portal-hosts.ts.
+    const PORTALS = ['student', 'admin', 'patient', 'hospital'];
+    const ROLE_FLAGS = ['admin', 'patient', 'hospital'];
+    const STUDENT_PAGES = ['index', 'family-manage', 'entry', 'analytics', 'exams', 'profile', 'schedule', 'attendance'];
+    const isLoginPath = (p: string) => /^\/((student|admin|patient|hospital)\/)?(login|register)(\.html)?$/i.test(p);
+    const loginRole = (params: URLSearchParams) => ROLE_FLAGS.find((r) => params.get(r) === '1') || 'student';
+    const searchWithoutFlags = (params: URLSearchParams) => {
+        const rest = new URLSearchParams(params);
+        ROLE_FLAGS.forEach((r) => rest.delete(r));
+        const qs = rest.toString();
+        return qs ? `?${qs}` : '';
+    };
+    const hostPortal = (host = '') => {
+        const name = host.replace(/:\d+$/, '').toLowerCase();
+        const dot = name.indexOf('.');
+        return dot > 0 && dot < name.length - 1 && PORTALS.includes(name.slice(0, dot)) ? name.slice(0, dot) : null;
+    };
+    const pagePortal = (pathname: string, params: URLSearchParams) => {
+        if (!/(^|\/)[^.]*$|\.html$/.test(pathname)) return null;
+        const p = pathname.toLowerCase();
+        for (const portal of ['admin', 'hospital', 'patient', 'student']) {
+            if (p === `/${portal}` || p === `/${portal}.html` || p.startsWith(`/${portal}/`)) return portal;
+        }
+        const page = p.replace(/^\//, '').replace(/\.html$/, '');
+        if (STUDENT_PAGES.includes(page)) return 'student';
+        if (page === 'register') return 'admin';
+        if (page === 'login') return ROLE_FLAGS.find((r) => params.get(r) === '1') || null;
+        return null;
+    };
+    const pathOnPortalHost = (portal: string, url: URL) => {
+        const p = url.pathname.toLowerCase();
+        if (isLoginPath(p)) return '/login' + searchWithoutFlags(url.searchParams);
+        if (p === `/${portal}` || p === `/${portal}/`) return '/' + searchWithoutFlags(url.searchParams);
+        return url.pathname + url.search;
+    };
+    const send302 = (res: ServerResponse, location: string) => {
+        res.writeHead(302, { Location: location });
+        res.end();
+    };
     return {
         name: 'portal-dev-routes',
         configureServer(server) {
             server.middlewares.use((req, res, next) => {
                 const url = new URL(req.url || '/', 'http://localhost');
-                const redirect = redirects[url.pathname];
-                if (redirect) {
-                    res.writeHead(302, { Location: redirect + (redirect.includes('?') ? (url.search ? '&' + url.search.slice(1) : '') : url.search) });
-                    res.end();
-                    return;
+                const host = req.headers.host || '';
+                const dedicated = hostPortal(host);
+                const internal = url.pathname.startsWith('/@') || url.pathname.startsWith('/src/') || url.pathname.startsWith('/node_modules/') || url.pathname.startsWith('/api/');
+                if (dedicated && !internal) {
+                    if (url.pathname === '/') {
+                        if (dedicated === 'student') return send302(res, '/profile.html');
+                        req.url = `/${dedicated}/${dedicated}.html` + url.search;
+                        return next();
+                    }
+                    const owner = pagePortal(url.pathname, url.searchParams);
+                    if (owner && owner !== dedicated) {
+                        return send302(res, `//${owner}.${host.slice(host.indexOf('.') + 1)}${pathOnPortalHost(owner, url)}`);
+                    }
+                    if (url.pathname === '/login' || url.pathname === '/login.html') {
+                        req.url = `/${dedicated}/login.html` + url.search;
+                        return next();
+                    }
                 }
+                if (url.pathname === '/login' || url.pathname === '/login.html') {
+                    return send302(res, `/${loginRole(url.searchParams)}/login${searchWithoutFlags(url.searchParams)}`);
+                }
+                const redirect = redirects[url.pathname];
+                if (redirect) return send302(res, redirect + url.search);
                 if (aliases[url.pathname]) {
                     req.url = aliases[url.pathname] + url.search;
                 } else {

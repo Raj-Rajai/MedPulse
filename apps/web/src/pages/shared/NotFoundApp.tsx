@@ -1,3 +1,4 @@
+import { homeUrl } from '../../shared/portal-host';
 import { useEffect, useState } from 'react';
 import { getAdmin, getHospitalAdmin, getPatient, getUser, logout, logoutAdmin, logoutHospitalAdmin, logoutPatient, type StudentSession } from '../../shared/session';
 
@@ -85,12 +86,12 @@ export function NotFoundApp() {
         else if (isAdmin) logoutAdmin();
         else if (isHosp) logoutHospitalAdmin();
         else if (isPat) logoutPatient();
-        else window.location.href = '/login.html';
+        else window.location.href = homeUrl();
     };
 
     let primaryDestination = {
         label: 'Go to Sign In',
-        href: '/login.html',
+        href: homeUrl(),
         desc: 'Access your authenticated portal account',
     };
 
@@ -176,7 +177,7 @@ export function NotFoundApp() {
                             </button>
                         </div>
                     ) : (
-                        <a href="/login.html" className="notfound-signin-btn">
+                        <a href={homeUrl()} className="notfound-signin-btn">
                             Sign In
                         </a>
                     )}
