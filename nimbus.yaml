@@ -6,37 +6,52 @@ version: 1
 
 # 1. Runtimes: Nimbus verifies or auto-activates required versions
 runtime:
-  node: 22            # Matches Node 24.15.0 (satisfies engines >=22.5.0 and Vite 8 ^20.19.0 || >=22.12.0)
+  node: 22            # Required: Node >=22.5.0 (Vite 8 requires >=22.12.0; render.yaml uses 22.14.0)
 
 # 2. Dependency Installation (runs from repository root across workspaces: apps/api, apps/web)
+#    Matches Render buildCommand: includes devDependencies (prisma, esbuild, typescript, vite) even with NODE_ENV=production
 install:
   - npm install --include=dev
 
-# 3. Build & Preparation (builds both apps/api and apps/web)
+# 3. Build & PostgreSQL Schema Sync (matches Render buildCommand + startCommand prisma db push)
+#    - npm run build: runs `prisma generate`, compiles `apps/api/dist`, and builds `apps/web/dist` (home + 4 portal logins + portals)
+#    - prisma db push: syncs PostgreSQL tables & indexes using DATABASE_URL from .env / Nimbus Secrets
 build:
   - npm run build
+  - npx prisma db push --schema=apps/api/prisma/schema.prisma --skip-generate
 
 # 4. Environment Variables (.env)
+#    IMPORTANT: Add DATABASE_URL as a Secret in Nimbus Environment & Credentials:
+#      DATABASE_URL="postgresql://USER:PASSWORD@HOST:5432/medpulse_db?schema=public"
+#    Subdomain mode: student./admin./patient./hospital.medpulseos.com each serve one portal, and portal links
+#    opened on medpulseos.com are redirected there (needs DNS + SSL + Nginx, see deploy/nginx/medpulse-portals.conf).
+#    PORT 3210: port 3000 on this server is already taken by another site's Node process.
 env:
   NODE_VERSION: "22"
   NODE_ENV: production
   NPM_CONFIG_PRODUCTION: "false"
-  PORT: "3000"
+  PORT: "3210"
+  MEDPULSE_PORTAL_DOMAIN: "medpulseos.com"
 
 # 5. Nginx Web Server / Reverse Proxy Configuration
+#    All routes (/, /<portal>/login, /api/*, /assets/*) are served by NestJS on 127.0.0.1:3210.
+#    Static files are also copied to public/ (the document root), so the panel's static-file rule finds them.
+#    Ensure Nginx forwards `proxy_set_header Host $host;` and `X-Forwarded-Proto $scheme;` (required for
+#    portal host routing, secure session cookies, and same-origin write checks — see deploy/nginx/medpulse-portals.conf).
 nginx:
-  # Reverse Proxy to NestJS API + built React portals on PORT 3000
-  proxy_pass: "http://127.0.0.1:3000"
+  # Reverse Proxy to NestJS API + built React portals on PORT 3210
+  proxy_pass: "http://127.0.0.1:3210"
 
-# 6. PM2 Process Manager (NestJS entry point from `npm start` -> apps/api/dist/main.js)
+# 6. PM2 Process Manager (runs compiled NestJS server directly after prisma db push in build step)
 pm2:
   name: medpulse
   script: apps/api/dist/main.js
-  instances: 1                # Single process (PostgreSQL pool via Prisma DATABASE_URL in .env)
-  exec_mode: fork             # Single process matching `npm start`
+  instances: 1                # Single instance (PostgreSQL connection pool via Prisma DATABASE_URL in .env)
+  exec_mode: fork             # Single process matching Render's `npm start`
   env:
-    PORT: 3000
+    PORT: 3210
     NODE_ENV: production
+    MEDPULSE_PORTAL_DOMAIN: medpulseos.com
 
 # 7. Supervisor (Optional alternative for Python, Go, or PHP queue workers)
 # supervisor:

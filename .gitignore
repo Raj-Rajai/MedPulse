@@ -5,3 +5,4 @@ database/*.db
 .env.*
 !.env.example
 .env
+/public/

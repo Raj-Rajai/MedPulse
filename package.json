@@ -9,7 +9,7 @@
   ],
   "scripts": {
     "dev": "npm --prefix apps/web run dev",
-    "build": "npm --prefix apps/api run build && npm --prefix apps/web run build",
+    "build": "npm --prefix apps/api run build && npm --prefix apps/web run build && node tools/publish-static.mjs",
     "start": "npm --prefix apps/api run start",
     "typecheck": "npm --prefix apps/api run typecheck && npm --prefix apps/web run typecheck",
     "db:generate": "npm --prefix apps/api run prisma:generate",
