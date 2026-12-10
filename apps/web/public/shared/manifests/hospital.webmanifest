@@ -1,0 +1,48 @@
+{
+  "id": "/?app=hospital",
+  "name": "MedPulse",
+  "short_name": "MedPulse",
+  "description": "MedPulse Hospital Portal: patients, visits and callback requests.",
+  "start_url": "/hospital/hospital.html",
+  "scope": "/",
+  "display": "fullscreen",
+  "display_override": [
+    "fullscreen",
+    "standalone"
+  ],
+  "orientation": "any",
+  "background_color": "#f6f8f7",
+  "theme_color": "#087e72",
+  "icons": [
+    {
+      "src": "/icons/hospital/icon-192.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "/icons/hospital/icon-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "/icons/hospital/maskable-192.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "maskable"
+    },
+    {
+      "src": "/icons/hospital/maskable-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "maskable"
+    },
+    {
+      "src": "/icons/hospital/favicon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any"
+    }
+  ]
+}

@@ -7,6 +7,7 @@ import { useCallback, useEffect, useLayoutEffect, useRef, useState, type CSSProp
 import { BodyPortal, removePreloadTransitions, runWhenActive } from './page-utils';
 import { StudentRegisterForm, type AuthAlerts } from './StudentRegisterForm';
 import { homeUrl, loginUrl, type Portal } from '../../shared/portal-host';
+import { PortalGlyph } from '../../shared/portal-glyphs';
 
 /** Demo sign-in buttons only appear in `npm run dev`, never on the deployed site. */
 const SHOW_DEMO = import.meta.env.DEV;
@@ -50,37 +51,54 @@ const ARROW = '→';
 
 const MODE_PORTAL: Record<AuthMode, Portal> = { login: 'student', admin: 'admin', patient: 'patient', hospital: 'hospital' };
 const PORTAL_MODE: Record<Portal, AuthMode> = { student: 'login', admin: 'admin', patient: 'patient', hospital: 'hospital' };
-const MODE_VIEW: Record<AuthMode, { icon: string; background: string; boxShadow: string; title: string; subtitle: string; focus: string }> = {
+
+/**
+ * Copy of each portal's sign-in page. Colours are not here: login.css derives every colour of the
+ * page (brand panel, card, buttons, OTP step) from <html data-portal="...">, using the same palette
+ * as that portal's own dashboard, favicon and installed-app icon.
+ */
+const MODE_VIEW: Record<AuthMode, {
+    label: string; kicker: string; headline: string; lead: string; points: string[];
+    title: string; subtitle: string; focus: string;
+}> = {
     login: {
-        icon: '👨‍⚕',
-        background: 'linear-gradient(135deg, #7c3aed, #6d28d9, #4f46e5)',
-        boxShadow: '0 8px 24px rgba(109, 40, 217, 0.4)',
-        title: 'Student Portal Sign In',
-        subtitle: 'Access your assigned field families, survey metrics, and longitudinal care.',
+        label: 'Student Portal',
+        kicker: 'For medical students',
+        headline: 'Your field work, all in one place.',
+        lead: 'Adopted families, surveys, attendance and exam results, kept in step with your faculty.',
+        points: ['Follow every adopted family and visit', 'Mark class attendance in seconds', 'See schedules, exams and analytics'],
+        title: 'Sign in to Student Portal',
+        subtitle: 'Use your roll number and PIN.',
         focus: 'rollInput',
     },
     admin: {
-        icon: '👑',
-        background: 'linear-gradient(135deg, #d97706, #b45309, #92400e)',
-        boxShadow: '0 8px 24px rgba(217, 119, 6, 0.45)',
-        title: 'Faculty & Administrative Portal',
-        subtitle: 'Administrative surveillance, student cadre rosters, and institutional data oversight.',
+        label: 'Faculty & Admin Portal',
+        kicker: 'For faculty and administrators',
+        headline: 'Run the programme with clarity.',
+        lead: 'Student rosters, attendance, colleges, campaigns and exports, with role-based control.',
+        points: ['Manage students, colleges and admins', 'Run live attendance sessions', 'Export reports in one click'],
+        title: 'Sign in to Faculty & Admin Portal',
+        subtitle: 'Use your administrator username and PIN.',
         focus: 'adminUserInput',
     },
     patient: {
-        icon: '🏥',
-        background: 'linear-gradient(135deg, #0284c7, #0369a1, #075985)',
-        boxShadow: '0 8px 24px rgba(2, 132, 199, 0.45)',
-        title: 'Patient Health Portal',
-        subtitle: 'Access your personal health records, clinical vitals, prescriptions, and cadet consultations.',
+        label: 'Patient Portal',
+        kicker: 'For patients and families',
+        headline: 'Your care. Your privacy.',
+        lead: 'Ask SAL Hospital for a call or appointment, check hospital charges and keep your family records in one private place.',
+        points: ['Request a call or appointment', 'See clear, upfront hospital charges', 'Keep family records and health cards'],
+        title: 'Sign in to Patient Portal',
+        subtitle: 'Use your mobile number or Patient UID and PIN.',
         focus: 'patientLoginId',
     },
     hospital: {
-        icon: '🏨',
-        background: 'linear-gradient(135deg, #0d9488, #0f766e, #115e59)',
-        boxShadow: '0 8px 24px rgba(13, 148, 136, 0.45)',
-        title: 'Hospital Command Center',
-        subtitle: 'Cross-institutional patient records, university cadet surveillance, and clinical supervision.',
+        label: 'Hospital Portal',
+        kicker: 'For hospital staff',
+        headline: 'Every adopted family, one control centre.',
+        lead: 'Patients, visits, callback requests and privacy requests from the Family Adoption Programme.',
+        points: ['Answer patient callback requests fast', 'Register visits and print visit slips', 'Handle privacy requests with an audit trail'],
+        title: 'Sign in to Hospital Portal',
+        subtitle: 'Use your staff username and security PIN.',
         focus: 'hospUsernameInput',
     },
 };
@@ -104,12 +122,6 @@ function portalTarget(prefix: '/admin' | '/patient' | '/hospital', fallback: str
 }
 
 const Req = () => <span style={{ color: '#ef4444' }}>*</span>;
-
-const SUB_ACTIVE: CSSProperties = { background: '#fff', color: '#0284c7', fontWeight: 700, boxShadow: '0 1px 3px rgba(0,0,0,0.1)' };
-const SUB_INACTIVE: CSSProperties = { background: 'transparent', color: 'var(--text-muted)', fontWeight: 600, boxShadow: 'none' };
-const SUB_BASE: CSSProperties = { flex: 1, justifyContent: 'center', padding: 6, fontSize: '0.84rem', border: 'none' };
-
-const linkStyle: CSSProperties = { color: 'var(--accent)', fontWeight: 650, textDecoration: 'underline' };
 
 interface FeedbackState {
     shown: boolean;
@@ -642,29 +654,59 @@ export function LoginApp({ portal }: { portal: Portal }) {
     };
     const view = MODE_VIEW[otpPending ? otpPending.role : mode];
     const wrapperRegister = mode === 'patient' && patientSub === 'register' && !otpPending;
+    const wrongPortal = (
+        <p className="lp-help">Wrong portal? <a href={homeUrl()}>Choose another portal {ARROW}</a></p>
+    );
 
     return (
         <BodyPortal>
-            <main className="login-page-container">
-                <div className={wrapperRegister ? 'login-wrapper mode-register' : 'login-wrapper'} id="loginWrapper">
-
-                    {/* MedPulse Brand Header */}
-                    <a href={homeUrl()} className="login-brand-header" title="MedPulseOS home">
-                        <div className="login-brand-icon">
-                            <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round">
-                                <path d="M22 12h-4l-3 9L9 3l-3 9H2" />
+            <main className="lp">
+                {/* Brand panel: the portal's own gradient, mark and promise */}
+                <aside className="lp-hero">
+                    <div className="lp-hero-art" aria-hidden="true">
+                        <PortalGlyph mark={portal} size={420} strokeWidth={1.1} />
+                    </div>
+                    <div className="lp-hero-inner">
+                        <a href={homeUrl()} className="lp-brand" title="MedPulseOS home">
+                            <span className="lp-brand-mark"><PortalGlyph mark={portal} size={24} strokeWidth={2.1} /></span>
+                            <span className="lp-brand-text">
+                                <span className="lp-brand-name">MedPulse</span>
+                                <span className="lp-brand-portal">{view.label}</span>
+                            </span>
+                        </a>
+                        <div className="lp-hero-copy">
+                            <span className="lp-kicker">{view.kicker}</span>
+                            <h1 className="lp-headline">{view.headline}</h1>
+                            <p className="lp-lead">{view.lead}</p>
+                            <ul className="lp-points">
+                                {view.points.map((p) => (
+                                    <li key={p}>
+                                        <span className="lp-check" aria-hidden="true">
+                                            <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="3.2" strokeLinecap="round" strokeLinejoin="round"><path d="M20 6 9 17l-5-5" /></svg>
+                                        </span>
+                                        {p}
+                                    </li>
+                                ))}
+                            </ul>
+                        </div>
+                        <div className="lp-hero-foot">
+                            <svg className="lp-pulse" viewBox="0 0 240 40" preserveAspectRatio="none" aria-hidden="true">
+                                <path d="M0 20h70l8-14 12 28 10-22 7 8h133" />
                             </svg>
+                            <span>
+                                <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><rect x="4" y="11" width="16" height="10" rx="2" /><path d="M8 11V7a4 4 0 0 1 8 0v4" /></svg>
+                                Private, secured sign-in with OTP verification
+                            </span>
                         </div>
-                        <div className="login-brand-text">
-                            <span className="brand-title">SAL Education</span>
-                            <span className="brand-subtitle">by MedPulse</span>
-                        </div>
-                    </a>
+                    </div>
+                </aside>
 
-                    <div className="login-card">
+                <section className="lp-main">
+                    <div className={wrapperRegister ? 'lp-card is-wide' : 'lp-card'} id="loginWrapper">
                         {otpPending ? (
                             <OtpVerificationPane
                                 pending={otpPending}
+                                portalLabel={view.label}
                                 digits={otpDigits}
                                 busy={otpBusy}
                                 resendTimer={otpResendTimer}
@@ -681,198 +723,123 @@ export function LoginApp({ portal }: { portal: Portal }) {
                             />
                         ) : (
                             <>
-                        {/* Header */}
-                        <div style={{ textAlign: 'center', marginBottom: 20 }}>
-                            <div
-                                id="authHeaderIcon"
-                                style={{
-                                    width: 54, height: 54, margin: '0 auto 12px', background: view.background, color: '#fff',
-                                    borderRadius: 'var(--radius-lg)', display: 'flex', alignItems: 'center', justifyContent: 'center',
-                                    fontSize: '1.75rem', boxShadow: view.boxShadow,
-                                }}
-                            >
-                                {view.icon}
+                        <div className="lp-head">
+                            <div id="authHeaderIcon" className="lp-head-icon"><PortalGlyph mark={portal} size={24} strokeWidth={2.1} /></div>
+                            <div style={{ minWidth: 0 }}>
+                                <h2 id="authTitle">{view.title}</h2>
+                                <p id="authSubtitle">{view.subtitle}</p>
                             </div>
-                            <h2 className="page-title-animated" id="authTitle" style={{ fontSize: '1.45rem', fontWeight: 800, marginBottom: 4 }}>{view.title}</h2>
-                            <p id="authSubtitle" style={{ fontSize: '0.85rem', color: 'var(--text-muted)', marginTop: 4 }}>
-                                {view.subtitle}
-                            </p>
                         </div>
 
-                        <div id="authAlert" style={{ display: alert.shown ? 'block' : 'none' }} className="alert alert-error">{alert.text}</div>
-                        <div id="authSuccess" style={{ display: success.shown ? 'block' : 'none' }} className="alert alert-success">{success.text}</div>
+                        <div id="authAlert" style={{ display: alert.shown ? 'block' : 'none' }} className="alert alert-error" role="alert">{alert.text}</div>
+                        <div id="authSuccess" style={{ display: success.shown ? 'block' : 'none' }} className="alert alert-success" role="status">{success.text}</div>
 
-                        {/* PANE 1: Sign In */}
+                        {/* PANE 1: Student Sign In */}
                         <div id="loginPane" className={paneClass('login')} ref={paneRef('login')}>
                             <form id="loginForm" onSubmit={(e) => { e.preventDefault(); void handleLogin(roll, pin); }}>
-                                <div className="form-group" style={{ marginBottom: '1rem' }}>
-                                    <label htmlFor="rollInput">Student Roll Number</label>
-                                    <input type="text" id="rollInput" placeholder="e.g. 235" required autoFocus value={roll} onChange={(e) => setRoll(e.target.value)} />
+                                <div className="form-group lp-field">
+                                    <label htmlFor="rollInput">Student roll number</label>
+                                    <input type="text" id="rollInput" placeholder="e.g. 235" required autoFocus autoComplete="username" value={roll} onChange={(e) => setRoll(e.target.value)} />
                                 </div>
-
-                                <div className="form-group" style={{ marginBottom: '1.5rem' }}>
-                                    <label htmlFor="pinInput">PIN / Passcode</label>
-                                    <input type="password" id="pinInput" placeholder="PIN" required value={pin} onChange={(e) => setPin(e.target.value)} />
+                                <div className="form-group lp-field">
+                                    <label htmlFor="pinInput">PIN</label>
+                                    <input type="password" id="pinInput" placeholder="Your PIN" required autoComplete="current-password" inputMode="numeric" value={pin} onChange={(e) => setPin(e.target.value)} />
                                 </div>
-
-                                <button type="submit" id="loginSubmitBtn" className="btn btn-primary" style={{ width: '100%', padding: '0.75rem', fontSize: '0.95rem' }} disabled={loginBusy}>
-                                    {loginBusy ? '⏳ Signing In...' : `Sign In to Portal ${ARROW}`}
+                                <button type="submit" id="loginSubmitBtn" className="lp-submit" disabled={loginBusy}>
+                                    {loginBusy ? 'Signing in…' : <>Sign in <span aria-hidden="true">{ARROW}</span></>}
                                 </button>
                             </form>
 
-                            <div className="section-divider" />
-
-                            <div style={{ textAlign: 'center' }}>
-                                {SHOW_DEMO && (<>
-<p style={{ fontSize: '0.8rem', color: 'var(--text-muted)', marginBottom: '0.6rem' }}>
-                                    Field Testing or Faculty Review?
-                                </p>
-                                <button type="button" className="btn btn-secondary" style={{ width: '100%', marginBottom: 16 }} onClick={quickDemoLogin}>
-                                    ⚡ Quick Demo Sign-In (Roll 235 - Dhruv Patel)
-                                </button>
-</>)}
-
-                                <p style={{ fontSize: '0.82rem', color: 'var(--text-secondary)' }}>
-                                    New medical cadet? Ask your faculty administrator to register you from the Admin console.
-                                </p>
-                            </div>
+                            {SHOW_DEMO && (
+                                <>
+                                    <div className="lp-divider"><span>Field testing or faculty review</span></div>
+                                    <button type="button" className="lp-ghost" onClick={quickDemoLogin}>Quick demo sign-in (Roll 235 · Dhruv Patel)</button>
+                                </>
+                            )}
+                            <p className="lp-help">New medical student? Ask your faculty administrator to register you from the Admin portal.</p>
                         </div>
 
                         {/* PANE 2: Student Registration Panel (not reachable: "register" mode opens the admin pane) */}
                         <div id="registerPane" className="auth-pane" ref={paneRef('register')}>
                             <StudentRegisterForm variant="login" alerts={alerts} />
-
-                            <div className="section-divider" />
-
-                            <div style={{ textAlign: 'center' }}>
-                                <p style={{ fontSize: '0.82rem', color: 'var(--text-secondary)' }}>
-                                    Already registered? <a href={loginUrl('student')} style={linkStyle}>Sign In to Portal {ARROW}</a>
-                                </p>
-                            </div>
+                            <p className="lp-help">Already registered? <a href={loginUrl('student')}>Sign in {ARROW}</a></p>
                         </div>
 
                         {/* PANE 3: Faculty / Admin Sign In */}
                         <div id="adminPane" className={paneClass('admin')} ref={paneRef('admin')}>
                             <form id="adminLoginForm" onSubmit={(e) => { e.preventDefault(); void handleAdminLogin(adminUser, adminPin); }}>
-                                <div className="form-group" style={{ marginBottom: '1rem' }}>
-                                    <label htmlFor="adminUserInput">Faculty / Admin Username <Req /></label>
-                                    <input type="text" id="adminUserInput" placeholder="e.g. admin" required value={adminUser} onChange={(e) => setAdminUser(e.target.value)} />
+                                <div className="form-group lp-field">
+                                    <label htmlFor="adminUserInput">Username <Req /></label>
+                                    <input type="text" id="adminUserInput" placeholder="e.g. admin" required autoComplete="username" value={adminUser} onChange={(e) => setAdminUser(e.target.value)} />
                                 </div>
-
-                                <div className="form-group" style={{ marginBottom: '1.5rem' }}>
-                                    <label htmlFor="adminPinInput">Security PIN / Passcode <Req /></label>
-                                    <input type="password" id="adminPinInput" placeholder="PIN" required value={adminPin} onChange={(e) => setAdminPin(e.target.value)} />
+                                <div className="form-group lp-field">
+                                    <label htmlFor="adminPinInput">Security PIN <Req /></label>
+                                    <input type="password" id="adminPinInput" placeholder="Your PIN" required autoComplete="current-password" value={adminPin} onChange={(e) => setAdminPin(e.target.value)} />
                                 </div>
-
-                                <button
-                                    type="submit" id="adminSubmitBtn" className="btn btn-primary" disabled={adminBusy}
-                                    style={{ width: '100%', padding: '0.75rem', fontSize: '0.95rem', background: 'linear-gradient(135deg, #d97706, #b45309)', borderColor: '#d97706', boxShadow: '0 4px 14px rgba(217, 119, 6, 0.4)' }}
-                                >
-                                    {adminBusy ? '⏳ Authenticating Admin...' : `👑 Sign In as Faculty Administrator ${ARROW}`}
+                                <button type="submit" id="adminSubmitBtn" className="lp-submit" disabled={adminBusy}>
+                                    {adminBusy ? 'Signing in…' : <>Sign in <span aria-hidden="true">{ARROW}</span></>}
                                 </button>
                             </form>
 
-                            <div className="section-divider" />
-
-                            <div style={{ textAlign: 'center' }}>
-                                {SHOW_DEMO && (<>
-<p style={{ fontSize: '0.8rem', color: 'var(--text-muted)', marginBottom: '0.6rem' }}>
-                                    Immediate Faculty Testing Access
-                                </p>
-                                <button
-                                    type="button" className="btn btn-secondary" onClick={quickDemoAdminLogin}
-                                    style={{ width: '100%', marginBottom: 16, borderColor: '#f59e0b', background: 'rgba(245, 158, 11, 0.08)', color: '#d97706', fontWeight: 700 }}
-                                >
-                                    ⚡ Quick Demo Admin Sign-In (admin / 9999)
-                                </button>
-</>)}
-
-                                <p style={{ fontSize: '0.82rem', color: 'var(--text-secondary)' }}>
-                                    Wrong portal? <a href={homeUrl()} style={linkStyle}>Choose another portal {ARROW}</a>
-                                </p>
-                            </div>
+                            {SHOW_DEMO && (
+                                <>
+                                    <div className="lp-divider"><span>Faculty testing access</span></div>
+                                    <button type="button" className="lp-ghost" onClick={quickDemoAdminLogin}>Quick demo admin sign-in (admin / 9999)</button>
+                                </>
+                            )}
+                            {wrongPortal}
                         </div>
 
-                        {/* PANE 4: Patient Portal (Dual Model: Independent vs. Dependent) */}
+                        {/* PANE 4: Patient Portal (sign in or register) */}
                         <div id="patientPane" className={paneClass('patient')} ref={paneRef('patient')}>
-                            {/* Patient Sub-Mode Switcher */}
-                            <div style={{ display: 'flex', background: '#f1f5f9', borderRadius: 'var(--radius-md)', padding: 4, marginBottom: '1.25rem' }}>
-                                <button
-                                    type="button" id="btnPatientSignInMode" className="btn btn-secondary" onClick={() => switchPatientSubMode('login')}
-                                    style={{ ...SUB_BASE, ...(patientSub === 'login' ? SUB_ACTIVE : SUB_INACTIVE) }}
-                                >
-                                    Patient Sign In
-                                </button>
-                                <button
-                                    type="button" id="btnPatientRegisterMode" className="btn btn-secondary" onClick={() => switchPatientSubMode('register')}
-                                    style={{ ...SUB_BASE, ...(patientSub === 'register' ? SUB_ACTIVE : SUB_INACTIVE) }}
-                                >
-                                    New Patient Registration
-                                </button>
+                            <div className="lp-seg" role="group" aria-label="Patient sign in or registration">
+                                <button type="button" id="btnPatientSignInMode" aria-pressed={patientSub === 'login'} onClick={() => switchPatientSubMode('login')}>Sign in</button>
+                                <button type="button" id="btnPatientRegisterMode" aria-pressed={patientSub === 'register'} onClick={() => switchPatientSubMode('register')}>New patient</button>
                             </div>
 
-                            {/* Patient Sign-In Subform */}
                             <form
                                 id="patientLoginForm" style={{ display: patientSub === 'login' ? 'block' : 'none' }}
                                 onSubmit={(e) => { e.preventDefault(); void handlePatientLogin(patientId, patientPin); }}
                             >
-                                <div className="form-group" style={{ marginBottom: '1rem' }}>
-                                    <label htmlFor="patientLoginId">10-Digit Mobile Phone or Patient UID <Req /></label>
-                                    <input type="text" id="patientLoginId" placeholder="e.g. 9876543210 or PAT-2026-XXXXX" required value={patientId} onChange={(e) => setPatientId(e.target.value)} />
+                                <div className="form-group lp-field">
+                                    <label htmlFor="patientLoginId">Mobile number or Patient UID <Req /></label>
+                                    <input type="text" id="patientLoginId" placeholder="e.g. 9876543210 or PAT-2026-XXXXX" required autoComplete="username" value={patientId} onChange={(e) => setPatientId(e.target.value)} />
                                 </div>
-
-                                <div className="form-group" style={{ marginBottom: '1.35rem' }}>
-                                    <label htmlFor="patientLoginPin">Access PIN (4 Digits) <Req /></label>
-                                    <input type="password" id="patientLoginPin" placeholder="PIN" required value={patientPin} onChange={(e) => setPatientPin(e.target.value)} />
+                                <div className="form-group lp-field">
+                                    <label htmlFor="patientLoginPin">Access PIN <Req /></label>
+                                    <input type="password" id="patientLoginPin" placeholder="4-digit PIN" required autoComplete="current-password" inputMode="numeric" value={patientPin} onChange={(e) => setPatientPin(e.target.value)} />
                                 </div>
-
-                                <button
-                                    type="submit" id="patientLoginBtn" className="btn btn-primary" disabled={patientBusy}
-                                    style={{ width: '100%', padding: '0.75rem', fontSize: '0.95rem', background: 'linear-gradient(135deg, #0284c7, #0369a1)', borderColor: '#0284c7', boxShadow: '0 4px 14px rgba(2, 132, 199, 0.4)' }}
-                                >
-                                    {patientBusy ? '⏳ Signing In...' : `🏥 Sign In to Patient Portal ${ARROW}`}
+                                <button type="submit" id="patientLoginBtn" className="lp-submit" disabled={patientBusy}>
+                                    {patientBusy ? 'Signing in…' : <>Sign in <span aria-hidden="true">{ARROW}</span></>}
                                 </button>
-
-                                <div style={{ textAlign: 'center', marginTop: 14 }}>
-                                    {SHOW_DEMO && (<>
-<p style={{ fontSize: '0.8rem', color: 'var(--text-muted)', marginBottom: '0.55rem' }}>
-                                        Need immediate patient testing access?
-                                    </p>
-                                    <button
-                                        type="button" className="btn btn-secondary" onClick={quickDemoPatientLogin}
-                                        style={{ width: '100%', borderColor: '#0284c7', background: 'rgba(2, 132, 199, 0.08)', color: '#0369a1', fontWeight: 700 }}
-                                    >
-                                        ⚡ Quick Demo Patient Sign-In (9876543210 / 1234)
-                                    </button>
-</>)}
-                                </div>
+                                {SHOW_DEMO && (
+                                    <>
+                                        <div className="lp-divider"><span>Patient testing access</span></div>
+                                        <button type="button" className="lp-ghost" onClick={quickDemoPatientLogin}>Quick demo patient sign-in (9876543210 / 1234)</button>
+                                    </>
+                                )}
                             </form>
 
-                            {/* Patient Registration Subform */}
                             <form id="patientRegisterForm" onSubmit={handlePatientRegister} style={{ display: patientSub === 'register' ? 'block' : 'none' }}>
-                                <div className="form-group" style={{ marginBottom: '0.85rem' }}>
-                                    <label htmlFor="patientRegName">Full Patient Name <Req /></label>
-                                    <input type="text" id="patientRegName" placeholder="e.g. Rajeshbhai Vora" required value={pName} onChange={(e) => setPName(e.target.value)} />
+                                <div className="form-group lp-field">
+                                    <label htmlFor="patientRegName">Full name <Req /></label>
+                                    <input type="text" id="patientRegName" placeholder="e.g. Rajeshbhai Vora" required autoComplete="name" value={pName} onChange={(e) => setPName(e.target.value)} />
                                 </div>
-
-                                <div className="reg-grid-2" style={{ marginBottom: '0.85rem' }}>
+                                <div className="reg-grid-2 lp-field">
                                     <div className="form-group">
-                                        <label htmlFor="patientRegPhone">Mobile Phone (10 Digits) <Req /></label>
-                                        <input type="tel" id="patientRegPhone" placeholder="e.g. 9876543210" required maxLength={10} value={pPhone} onChange={(e) => setPPhone(e.target.value)} />
+                                        <label htmlFor="patientRegPhone">Mobile number <Req /></label>
+                                        <input type="tel" id="patientRegPhone" placeholder="10 digits" required maxLength={10} autoComplete="tel-national" value={pPhone} onChange={(e) => setPPhone(e.target.value)} />
                                     </div>
-
                                     <div className="form-group">
-                                        <label htmlFor="patientRegPin">4-Digit Access PIN <Req /></label>
-                                        <input type="password" id="patientRegPin" placeholder="e.g. 1234" minLength={4} maxLength={6} required value={pPin} onChange={(e) => setPPin(e.target.value)} />
+                                        <label htmlFor="patientRegPin">Choose a PIN <Req /></label>
+                                        <input type="password" id="patientRegPin" placeholder="4–6 digits" minLength={4} maxLength={6} required autoComplete="new-password" inputMode="numeric" value={pPin} onChange={(e) => setPPin(e.target.value)} />
                                     </div>
                                 </div>
-
-                                <div className="reg-grid-2" style={{ marginBottom: '0.85rem' }}>
+                                <div className="reg-grid-2 lp-field">
                                     <div className="form-group">
-                                        <label htmlFor="patientRegAge">Age (Years)</label>
+                                        <label htmlFor="patientRegAge">Age (years)</label>
                                         <input type="number" id="patientRegAge" placeholder="e.g. 48" min={0} max={120} value={pAge} onChange={(e) => setPAge(e.target.value)} />
                                     </div>
-
                                     <div className="form-group">
                                         <label htmlFor="patientRegGender">Gender</label>
                                         <select id="patientRegGender" value={pGender} onChange={(e) => setPGender(e.target.value)}>
@@ -883,107 +850,68 @@ export function LoginApp({ portal }: { portal: Portal }) {
                                     </div>
                                 </div>
 
-                                {/* Adopted by Cadet Checkbox & Dynamic Referral Input */}
-                                <div style={{ marginTop: 12, marginBottom: 14, background: 'rgba(14, 165, 233, 0.07)', border: '1.5px solid rgba(14, 165, 233, 0.35)', borderRadius: 'var(--radius-md)', padding: '12px 14px' }}>
-                                    <label style={{ display: 'flex', alignItems: 'center', gap: 10, cursor: 'pointer', fontWeight: 700, color: '#0369a1', margin: 0, fontSize: '0.88rem' }}>
-                                        <input
-                                            type="checkbox" id="patientIsAdopted" checked={pAdopted} onChange={(e) => togglePatientReferralInput(e.target.checked)}
-                                            style={{ width: 18, height: 18, accentColor: '#0284c7', cursor: 'pointer' }}
-                                        />
-                                        <span>Adopted by a Medical Cadet? / Link to Medical Student</span>
+                                <div className="lp-ref">
+                                    <label className="lp-ref-toggle">
+                                        <input type="checkbox" id="patientIsAdopted" checked={pAdopted} onChange={(e) => togglePatientReferralInput(e.target.checked)} />
+                                        <span>Adopted by a medical student? Link to them</span>
                                     </label>
-
-                                    <div id="patientReferralArea" style={{ display: pAdopted ? 'block' : 'none', marginTop: 12, paddingTop: 10, borderTop: '1px dashed rgba(14, 165, 233, 0.35)' }}>
-                                        <label htmlFor="patientReferralCode" style={{ fontSize: '0.8rem', fontWeight: 700, color: '#0369a1', marginBottom: 5, display: 'block' }}>
-                                            Cadet Referral Code *
-                                        </label>
+                                    <div id="patientReferralArea" className="lp-ref-body" style={{ display: pAdopted ? 'block' : 'none' }}>
+                                        <label htmlFor="patientReferralCode">Student referral code *</label>
                                         <div style={{ position: 'relative' }}>
                                             <input
                                                 type="text" id="patientReferralCode" placeholder="e.g. SAL-235-DA9B" value={pRefCode}
                                                 onChange={(e) => { setPRefCode(e.target.value); debounceVerifyReferral(e.target.value); }}
-                                                style={{ fontFamily: 'monospace', fontWeight: 750, textTransform: 'uppercase', letterSpacing: '0.04em', paddingRight: 36 }}
                                             />
-                                            <span id="patientRefStatusIcon" style={{ position: 'absolute', right: 10, top: '50%', transform: 'translateY(-50%)', fontSize: '1.1rem', display: refIcon.shown ? 'block' : 'none' }}>{refIcon.text}</span>
+                                            <span id="patientRefStatusIcon" className="lp-ref-status" style={{ display: refIcon.shown ? 'block' : 'none' }}>{refIcon.text}</span>
                                         </div>
                                         <ReferralFeedback state={refFeedback} />
                                     </div>
                                 </div>
 
-                                <button
-                                    type="submit" id="patientRegBtn" className="btn btn-primary" disabled={pRegBusy}
-                                    style={{ width: '100%', padding: '0.82rem', fontSize: '0.95rem', background: 'linear-gradient(135deg, #0284c7, #0369a1)', borderColor: '#0284c7', boxShadow: '0 4px 14px rgba(2, 132, 199, 0.4)' }}
-                                >
-                                    {pRegBusy ? '⏳ Registering Patient...' : `✨ Register Patient & Access Dashboard ${ARROW}`}
+                                <button type="submit" id="patientRegBtn" className="lp-submit" disabled={pRegBusy}>
+                                    {pRegBusy ? 'Registering…' : <>Register and open my portal <span aria-hidden="true">{ARROW}</span></>}
                                 </button>
                             </form>
 
-                            <div className="section-divider" />
-
-                            <div style={{ textAlign: 'center' }}>
-                                <p style={{ fontSize: '0.82rem', color: 'var(--text-secondary)' }}>
-                                    Wrong portal? <a href={homeUrl()} style={linkStyle}>Choose another portal {ARROW}</a>
-                                </p>
-                            </div>
+                            {wrongPortal}
                         </div>
 
-                        {/* PANE 5: Hospital Staff & Administrative Console Login */}
+                        {/* PANE 5: Hospital staff sign in */}
                         <div id="hospitalPane" className={paneClass('hospital')} ref={paneRef('hospital')}>
                             <form id="hospitalLoginForm" onSubmit={(e) => { e.preventDefault(); void handleHospitalLogin(hospUser, hospPin); }}>
-                                <div style={{ background: 'rgba(13, 148, 136, 0.08)', border: '1px solid rgba(13, 148, 136, 0.25)', borderRadius: 'var(--radius-md)', padding: '0.75rem 1rem', marginBottom: '1.1rem', display: 'flex', alignItems: 'center', gap: '0.65rem' }}>
-                                    <span style={{ fontSize: '1.25rem' }}>🏥</span>
-                                    <div style={{ fontSize: '0.8rem', color: 'var(--text-secondary)', lineHeight: 1.35 }}>
-                                        <strong style={{ color: '#0f766e' }}>Independent Hospital Network</strong><br />
-                                        Hospital Super Admins (1~3) &amp; Admins (up to 20) with cross-institutional patient surveillance.
-                                    </div>
+                                <div className="lp-note">
+                                    <PortalGlyph mark="hospital" size={18} />
+                                    <div><strong>Hospital staff only.</strong> Super admins (1–3) and admins (up to 20) see Family Adoption Programme patients across institutions.</div>
                                 </div>
-
-                                <div className="form-group" style={{ marginBottom: '1rem' }}>
-                                    <label htmlFor="hospUsernameInput">Hospital Staff Username / ID</label>
-                                    <input type="text" id="hospUsernameInput" placeholder="e.g. hosp_superadmin or phone" required value={hospUser} onChange={(e) => setHospUser(e.target.value)} />
+                                <div className="form-group lp-field">
+                                    <label htmlFor="hospUsernameInput">Staff username or ID</label>
+                                    <input type="text" id="hospUsernameInput" placeholder="e.g. hosp_superadmin or phone" required autoComplete="username" value={hospUser} onChange={(e) => setHospUser(e.target.value)} />
                                 </div>
-
-                                <div className="form-group" style={{ marginBottom: '1.5rem' }}>
-                                    <label htmlFor="hospPinInput">Staff Security PIN</label>
-                                    <input type="password" id="hospPinInput" placeholder="PIN" required value={hospPin} onChange={(e) => setHospPin(e.target.value)} />
+                                <div className="form-group lp-field">
+                                    <label htmlFor="hospPinInput">Security PIN</label>
+                                    <input type="password" id="hospPinInput" placeholder="Your PIN" required autoComplete="current-password" value={hospPin} onChange={(e) => setHospPin(e.target.value)} />
                                 </div>
-
-                                <button
-                                    type="submit" id="hospSubmitBtn" className="btn btn-primary" disabled={hospBusy}
-                                    style={{ width: '100%', padding: '0.75rem', fontSize: '0.95rem', background: 'linear-gradient(135deg, #0d9488, #0f766e, #115e59)', border: 'none', boxShadow: '0 4px 14px rgba(13, 148, 136, 0.4)' }}
-                                >
-                                    {hospBusy ? '⏳ Authenticating...' : `🏨 Sign In to Hospital Console ${ARROW}`}
+                                <button type="submit" id="hospSubmitBtn" className="lp-submit" disabled={hospBusy}>
+                                    {hospBusy ? 'Signing in…' : <>Sign in <span aria-hidden="true">{ARROW}</span></>}
                                 </button>
                             </form>
 
-                            <div className="section-divider" />
-
-                            <div style={{ textAlign: 'center' }}>
-                                {SHOW_DEMO && (<>
-<p style={{ fontSize: '0.8rem', color: 'var(--text-muted)', marginBottom: '0.6rem' }}>
-                                    Need immediate surveillance testing access?
-                                </p>
-                                <button
-                                    type="button" className="btn btn-secondary" onClick={quickDemoHospitalLogin}
-                                    style={{ width: '100%', marginBottom: 16, borderColor: '#0d9488', background: 'rgba(13, 148, 136, 0.08)', color: '#0f766e', fontWeight: 700 }}
-                                >
-                                    ⚡ Quick Demo Hospital Sign-In (hosp_superadmin / 8888)
-                                </button>
-</>)}
-
-                                <p style={{ fontSize: '0.82rem', color: 'var(--text-secondary)' }}>
-                                    Wrong portal? <a href={homeUrl()} style={linkStyle}>Choose another portal {ARROW}</a>
-                                </p>
-                            </div>
+                            {SHOW_DEMO && (
+                                <>
+                                    <div className="lp-divider"><span>Hospital testing access</span></div>
+                                    <button type="button" className="lp-ghost" onClick={quickDemoHospitalLogin}>Quick demo hospital sign-in (hosp_superadmin / 8888)</button>
+                                </>
+                            )}
+                            {wrongPortal}
                         </div>
-
                             </>
                         )}
                     </div>
 
-                    <div className="login-footer">
-                        SAL Education by MedPulse &copy; 2026
-                    </div>
-                </div>
+                    <footer className="lp-foot">
+                        MedPulse &middot; SAL Education &copy; 2026 &middot; <a href={homeUrl()}>MedPulseOS</a>
+                    </footer>
+                </section>
             </main>
         </BodyPortal>
     );
@@ -1008,62 +936,10 @@ function ReferralFeedback({ state }: { state: FeedbackState }) {
     );
 }
 
-/* ─── OTP Role Theme Mapping ─── */
-const OTP_THEMES: Record<AuthMode, {
-    icon: string;
-    title: string;
-    gradient: string;
-    gradientBg: string;
-    shadowColor: string;
-    accentColor: string;
-    accentBg: string;
-    borderColor: string;
-}> = {
-    login: {
-        icon: '👨‍⚕',
-        title: 'Student Portal',
-        gradient: 'linear-gradient(135deg, #7c3aed, #6d28d9, #4f46e5)',
-        gradientBg: 'rgba(124, 58, 237, 0.07)',
-        shadowColor: 'rgba(109, 40, 217, 0.4)',
-        accentColor: '#7c3aed',
-        accentBg: 'rgba(124, 58, 237, 0.08)',
-        borderColor: '#7c3aed',
-    },
-    admin: {
-        icon: '👑',
-        title: 'Faculty & Admin Portal',
-        gradient: 'linear-gradient(135deg, #d97706, #b45309, #92400e)',
-        gradientBg: 'rgba(217, 119, 6, 0.07)',
-        shadowColor: 'rgba(217, 119, 6, 0.45)',
-        accentColor: '#d97706',
-        accentBg: 'rgba(217, 119, 6, 0.08)',
-        borderColor: '#d97706',
-    },
-    patient: {
-        icon: '🏥',
-        title: 'Patient Health Portal',
-        gradient: 'linear-gradient(135deg, #0284c7, #0369a1, #075985)',
-        gradientBg: 'rgba(2, 132, 199, 0.07)',
-        shadowColor: 'rgba(2, 132, 199, 0.45)',
-        accentColor: '#0284c7',
-        accentBg: 'rgba(2, 132, 199, 0.08)',
-        borderColor: '#0284c7',
-    },
-    hospital: {
-        icon: '🏨',
-        title: 'Hospital Command Center',
-        gradient: 'linear-gradient(135deg, #0d9488, #0f766e, #115e59)',
-        gradientBg: 'rgba(13, 148, 136, 0.07)',
-        shadowColor: 'rgba(13, 148, 136, 0.45)',
-        accentColor: '#0d9488',
-        accentBg: 'rgba(13, 148, 136, 0.08)',
-        borderColor: '#0d9488',
-    },
-};
-
-/* ─── OTP Verification Pane Component ─── */
+/* ─── OTP Verification Pane (colours come from the portal palette in login.css) ─── */
 interface OtpPaneProps {
     pending: OtpPendingState;
+    portalLabel: string;
     digits: string[];
     busy: boolean;
     resendTimer: number;
@@ -1079,93 +955,37 @@ interface OtpPaneProps {
     onBack: () => void;
 }
 
-function OtpVerificationPane({ pending, digits, busy, resendTimer, inputRefs, alert, success, onDigitChange, onKeyDown, onPaste, onVerify, onSkip, onResend, onBack }: OtpPaneProps) {
-    const theme = OTP_THEMES[pending.role];
+function OtpVerificationPane({ pending, portalLabel, digits, busy, resendTimer, inputRefs, alert, success, onDigitChange, onKeyDown, onPaste, onVerify, onSkip, onResend, onBack }: OtpPaneProps) {
     const otpFilled = digits.join('').length === 6;
-
-    const paneStyle: CSSProperties = {
-        width: '100%',
-        display: 'flex',
-        flexDirection: 'column',
-        animation: 'otp-slide-in 0.35s cubic-bezier(0.22, 1, 0.36, 1)',
-        boxSizing: 'border-box',
-    };
-
-    const digitBoxStyle = (filled: boolean): CSSProperties => ({
-        flex: '1 1 0',
-        maxWidth: 48,
-        minWidth: 32,
-        height: 'clamp(46px, 12vw, 56px)',
-        textAlign: 'center',
-        fontSize: 'clamp(1.2rem, 4.2vw, 1.5rem)',
-        fontWeight: 800,
-        fontFamily: 'monospace',
-        border: `2px solid ${filled ? theme.accentColor : 'var(--border)'}`,
-        borderRadius: 'var(--radius-md)',
-        outline: 'none',
-        background: filled ? theme.accentBg : '#fff',
-        color: 'var(--text-primary)',
-        transition: 'border-color 0.2s ease, background 0.2s ease, box-shadow 0.2s ease',
-        caretColor: theme.accentColor,
-        padding: 0,
-        boxSizing: 'border-box',
-    });
+    const mark = MODE_PORTAL[pending.role];
 
     return (
-        <div style={paneStyle} id="otpPane">
-            {/* Top Bar with Back Button and Role Badge */}
-            <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 12 }}>
-                <button
-                    type="button" onClick={onBack}
-                    style={{
-                        background: 'transparent', border: 'none', cursor: 'pointer',
-                        color: 'var(--text-muted)', fontSize: '0.85rem', fontWeight: 650,
-                        display: 'inline-flex', alignItems: 'center', gap: 5,
-                        padding: '6px 10px', borderRadius: 'var(--radius-sm)',
-                        transition: 'background 0.15s ease, color 0.15s ease',
-                    }}
-                    onMouseEnter={(e) => { e.currentTarget.style.background = 'var(--bg-secondary)'; e.currentTarget.style.color = 'var(--text-primary)'; }}
-                    onMouseLeave={(e) => { e.currentTarget.style.background = 'transparent'; e.currentTarget.style.color = 'var(--text-muted)'; }}
-                >
-                    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round">
+        <div className="lp-otp" id="otpPane">
+            <div className="lp-otp-top">
+                <button type="button" className="lp-back" onClick={onBack}>
+                    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
                         <path d="M19 12H5" /><path d="m12 19-7-7 7-7" />
                     </svg>
                     <span>Back</span>
                 </button>
-                <span style={{ fontSize: '0.74rem', color: theme.accentColor, fontWeight: 700, background: theme.accentBg, padding: '3px 10px', borderRadius: '12px' }}>
-                    {theme.title}
-                </span>
+                <span className="lp-badge"><PortalGlyph mark={mark} size={13} strokeWidth={2.4} />{portalLabel}</span>
             </div>
 
-            {/* Header */}
-            <div style={{ textAlign: 'center', marginBottom: 18 }}>
-                <div
-                    style={{
-                        width: 48, height: 48, margin: '0 auto 10px', background: theme.gradient, color: '#fff',
-                        borderRadius: 'var(--radius-lg)', display: 'flex', alignItems: 'center', justifyContent: 'center',
-                        fontSize: '1.5rem', boxShadow: `0 8px 24px ${theme.shadowColor}`,
-                    }}
-                >
-                    🔐
+            <div className="lp-otp-head">
+                <div className="lp-otp-icon" aria-hidden="true">
+                    <svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.1" strokeLinecap="round" strokeLinejoin="round">
+                        <rect x="4" y="11" width="16" height="10" rx="2.5" /><path d="M8 11V7a4 4 0 0 1 8 0v4" /><path d="M12 15v2" />
+                    </svg>
                 </div>
-                <h2 style={{ fontSize: '1.3rem', fontWeight: 800, marginBottom: 4, color: 'var(--text-primary)' }}>
-                    OTP Verification
-                </h2>
-                <p style={{ fontSize: '0.82rem', color: 'var(--text-muted)', marginTop: 4, lineHeight: 1.45 }}>
-                    A 6-digit verification code has been sent to your registered contact.
-                    <br />
-                    <span style={{ fontWeight: 650, color: theme.accentColor }}>
-                        {theme.icon} {pending.displayName}
-                    </span>
-                </p>
+                <h2>Verify it&rsquo;s you</h2>
+                <p>Enter the 6-digit code sent to your registered contact.</p>
+                <span className="lp-who"><PortalGlyph mark={mark} size={14} strokeWidth={2.3} />{pending.displayName}</span>
             </div>
 
-            {/* Alerts */}
-            <div id="otpAlert" style={{ display: alert.shown ? 'block' : 'none', marginBottom: 12 }} className="alert alert-error">{alert.text}</div>
-            <div id="otpSuccess" style={{ display: success.shown ? 'block' : 'none', marginBottom: 12 }} className="alert alert-success">{success.text}</div>
+            <div id="otpAlert" style={{ display: alert.shown ? 'block' : 'none' }} className="alert alert-error" role="alert">{alert.text}</div>
+            <div id="otpSuccess" style={{ display: success.shown ? 'block' : 'none' }} className="alert alert-success" role="status">{success.text}</div>
 
-            {/* OTP Input Boxes */}
-            <div style={{ display: 'flex', justifyContent: 'center', gap: 'clamp(6px, 1.8vw, 10px)', marginBottom: 8, width: '100%', maxWidth: 360, margin: '0 auto 8px' }}>
+            <div className="lp-otp-boxes" role="group" aria-label="6-digit verification code">
                 {digits.map((d, i) => (
                     <input
                         key={i}
@@ -1176,84 +996,38 @@ function OtpVerificationPane({ pending, digits, busy, resendTimer, inputRefs, al
                         autoComplete={i === 0 ? 'one-time-code' : 'off'}
                         maxLength={1}
                         value={d}
+                        aria-label={`Digit ${i + 1}`}
                         onChange={(e) => onDigitChange(i, e.target.value)}
                         onKeyDown={(e) => onKeyDown(i, e)}
                         onPaste={i === 0 ? onPaste : undefined}
-                        onFocus={(e) => { e.currentTarget.style.borderColor = theme.accentColor; e.currentTarget.style.boxShadow = `0 0 0 3px ${theme.accentBg}`; }}
-                        onBlur={(e) => { e.currentTarget.style.borderColor = d ? theme.accentColor : 'var(--border)'; e.currentTarget.style.boxShadow = 'none'; }}
-                        style={digitBoxStyle(!!d)}
+                        className={d ? 'lp-otp-digit is-filled' : 'lp-otp-digit'}
                         disabled={busy}
                         id={`otpDigit${i}`}
                     />
                 ))}
             </div>
 
-            {/* Resend Timer */}
-            <div style={{ textAlign: 'center', marginBottom: 18, fontSize: '0.8rem', color: 'var(--text-muted)' }}>
+            <div className="lp-resend">
                 {resendTimer > 0 ? (
-                    <span>Resend code in <strong style={{ color: theme.accentColor }}>{resendTimer}s</strong></span>
+                    <span>Resend code in <strong>{resendTimer}s</strong></span>
                 ) : (
-                    <button
-                        type="button" onClick={onResend}
-                        style={{
-                            background: 'none', border: 'none', cursor: 'pointer',
-                            color: theme.accentColor, fontWeight: 700, fontSize: '0.82rem',
-                            textDecoration: 'underline',
-                        }}
-                    >
-                        📨 Resend OTP Code
-                    </button>
+                    <button type="button" onClick={onResend}>Resend code</button>
                 )}
             </div>
 
-            {/* Verify Button */}
-            <button
-                type="button" id="otpVerifyBtn" onClick={onVerify} disabled={!otpFilled || busy}
-                className="btn btn-primary"
-                style={{
-                    width: '100%', padding: '0.78rem', fontSize: '0.95rem',
-                    background: otpFilled ? theme.gradient : 'var(--bg-secondary)',
-                    borderColor: otpFilled ? theme.borderColor : 'var(--border)',
-                    boxShadow: otpFilled ? `0 4px 14px ${theme.shadowColor}` : 'none',
-                    color: otpFilled ? '#fff' : 'var(--text-muted)',
-                    cursor: otpFilled && !busy ? 'pointer' : 'not-allowed',
-                    opacity: busy ? 0.7 : 1,
-                    marginBottom: 10,
-                }}
-            >
-                {busy ? '⏳ Verifying...' : `🔐 Verify OTP & Continue →`}
+            <button type="button" id="otpVerifyBtn" onClick={onVerify} disabled={!otpFilled || busy} className={otpFilled ? 'lp-submit' : 'lp-submit is-empty'}>
+                {busy ? 'Verifying…' : <>Verify and continue <span aria-hidden="true">{ARROW}</span></>}
             </button>
 
-            {/* Skip / Proceed Without OTP */}
-            <button
-                type="button" id="otpSkipBtn" onClick={onSkip} disabled={busy}
-                className="btn btn-secondary"
-                style={{
-                    width: '100%', padding: '0.72rem', fontSize: '0.88rem',
-                    borderColor: theme.borderColor,
-                    background: theme.accentBg,
-                    color: theme.accentColor,
-                    fontWeight: 700,
-                    opacity: busy ? 0.6 : 1,
-                }}
-            >
-                ⚡ Proceed Without OTP
+            <button type="button" id="otpSkipBtn" onClick={onSkip} disabled={busy} className="lp-ghost">
+                Continue without OTP
             </button>
 
-            {/* Info notice */}
-            <div style={{
-                marginTop: 14, padding: '10px 12px',
-                background: theme.gradientBg,
-                border: `1px solid ${theme.borderColor}22`,
-                borderRadius: 'var(--radius-md)',
-                fontSize: '0.75rem', color: 'var(--text-secondary)', lineHeight: 1.45,
-                display: 'flex', alignItems: 'flex-start', gap: 8,
-            }}>
-                <span style={{ fontSize: '0.95rem', flexShrink: 0 }}>ℹ</span>
-                <span>
-                    <strong>OTP Provider Not Configured.</strong> When an SMS/email OTP provider is integrated,
-                    verification will be mandatory. For now, you may proceed without OTP using the button above.
-                </span>
+            <div className="lp-note">
+                <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="10" /><path d="M12 16v-4" /><path d="M12 8h.01" /></svg>
+                <div>
+                    <strong>OTP provider not configured yet.</strong> Once SMS/email OTP is connected, verification becomes mandatory. Until then you can continue without OTP.
+                </div>
             </div>
         </div>
     );

@@ -62,12 +62,15 @@ export function installAuthGuard(): boolean {
     const patient = getPatient();
     const hospitalAdmin = getHospitalAdmin();
 
-    // 1. Route protection
-    if (isAdminPage && !admin) return block(loginUrl('admin', { redirect: here }));
-    if (isPatientPage && !patient && !admin) return block(loginUrl('patient', { redirect: here }));
-    if (isHospitalPage && !hospitalAdmin && !admin) return block(loginUrl('hospital', { redirect: here }));
-    if (!isPublicPage && !isAdminPage && !isPatientPage && !isHospitalPage && !user && !admin) {
-        return block(loginUrl('student', { redirect: here }));
+    // 1. Route protection. Sign-in pages are public, including /admin/login, /patient/login and
+    //    /hospital/login on a shared host (they also count as admin/patient/hospital pages below).
+    if (!isPublicPage) {
+        if (isAdminPage && !admin) return block(loginUrl('admin', { redirect: here }));
+        if (isPatientPage && !patient && !admin) return block(loginUrl('patient', { redirect: here }));
+        if (isHospitalPage && !hospitalAdmin && !admin) return block(loginUrl('hospital', { redirect: here }));
+        if (!isAdminPage && !isPatientPage && !isHospitalPage && !user && !admin) {
+            return block(loginUrl('student', { redirect: here }));
+        }
     }
 
     if (installed) return true;

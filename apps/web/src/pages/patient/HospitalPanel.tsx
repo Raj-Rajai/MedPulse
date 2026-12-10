@@ -4,19 +4,23 @@ import type { PortalActions, RequestForm, RequestFormRefs } from './actions';
 import { useT } from './i18n';
 import { needsRequestConfirm, OPEN_STATUSES, REQ_LABEL, REQ_PILL } from './logic';
 import type { HospitalRequest, PortalState } from './types';
-import { digits, fmtWhen, isMobile, waLink } from './util';
+import { formatPhone, hospitalContacts } from './hospitalInfo';
+import { fmtWhen, isMobile, waLink } from './util';
 
 export function HospitalButtons({ s, a, compact }: { s: PortalState; a: PortalActions; compact?: boolean }) {
     const t = useT();
-    const phone = digits(s.hospital && s.hospital.contact_phone);
+    const { opd, emergency } = hospitalContacts(s.hospital);
     return (
         <div className="hosp-call">
-            {phone
-                ? <a className="pt-btn call" href={`tel:${phone}`}>{t(`📞 Call${compact ? '' : ' helpdesk'}`)}</a>
+            {opd
+                ? <a className="pt-btn call" href={`tel:${opd}`}>{t(`📞 Call${compact ? '' : ' OPD'}`)}</a>
                 : <button className="pt-btn" disabled>{t('📞 No phone')}</button>}
-            {isMobile(phone)
-                ? <a className="pt-btn wa" href={waLink(phone)} target="_blank" rel="noopener">{t('💬 WhatsApp')}</a>
+            {isMobile(opd)
+                ? <a className="pt-btn wa" href={waLink(opd)} target="_blank" rel="noopener">{t('💬 WhatsApp')}</a>
                 : <button className="pt-btn primary" onClick={a.focusRequestMessage}>{t('✉ Request call')}</button>}
+            {emergency && emergency !== opd
+                ? <a className="pt-btn sos" href={`tel:${emergency}`}>{t('🚑 Emergency')}</a>
+                : null}
         </div>
     );
 }
@@ -69,6 +73,8 @@ interface Props {
     refs: RequestFormRefs;
     busy: boolean;
     onSubmit: () => void;
+    /** Opens the hospital info & charges tab. */
+    onOpenInfo: () => void;
 }
 
 /** Members the patient may raise a request for (self, or everyone for the head of family). */
@@ -84,9 +90,10 @@ export function effectiveRequestFor(s: PortalState, forId: string): string {
     return members[0] ? String(members[0].id) : '';
 }
 
-export function HospitalPanel({ s, a, loaded, active, form, setForm, refs, busy, onSubmit }: Props) {
+export function HospitalPanel({ s, a, loaded, active, form, setForm, refs, busy, onSubmit, onOpenInfo }: Props) {
     const t = useT();
     const h = s.hospital;
+    const contacts = hospitalContacts(h);
     const members = requestMembers(s);
     const reqs = s.requests;
     const openN = reqs.filter((r) => OPEN_STATUSES.includes(r.status)).length;
@@ -152,7 +159,10 @@ export function HospitalPanel({ s, a, loaded, active, form, setForm, refs, busy,
                 </div>
                 <div>
                     <div className="pt-card">
-                        <div className="pt-card-h"><div className="pt-hospital-heading"><h2>{t('🏥 Your hospital')}</h2><img className="pt-hospital-logo" src="/hospital/sal-hospital-logo.webp" alt="SAL Hospital - Healthcare with Human Touch" width="2559" height="1493" /></div></div>
+                        <div className="pt-card-h">
+                            <div className="pt-hospital-heading"><h2>{t('🏥 Your hospital')}</h2><img className="pt-hospital-logo" src="/hospital/sal-hospital-logo.webp" alt="SAL Hospital - Healthcare with Human Touch" width="2559" height="1493" /></div>
+                            <InfoButton onClick={onOpenInfo} label={t('Hospital info & charges')} />
+                        </div>
                         <div id="hospitalBody">
                             {!loaded ? <div className="pt-skel" /> : h ? <>
                                 <div className="hosp-card">
@@ -160,10 +170,18 @@ export function HospitalPanel({ s, a, loaded, active, form, setForm, refs, busy,
                                     <div style={{ minWidth: 0 }}>
                                         <div className="hosp-name">{t(h.name)}</div>
                                         <div className="pt-sub">{t([h.type, h.city].filter(Boolean).join(' · '))}</div>
-                                        {h.contact_phone ? <div className="pt-sub">{t(`📞 ${h.contact_phone}`)}</div> : null}
+                                        {contacts.opd ? <div className="pt-sub hosp-line">{t('📞 OPD')} <a href={`tel:${contacts.opd}`}>{formatPhone(contacts.opd)}</a></div> : null}
+                                        {contacts.emergency && contacts.emergency !== contacts.opd
+                                            ? <div className="pt-sub hosp-line sos">{t('🚑 Emergency (24×7)')} <a href={`tel:${contacts.emergency}`}>{formatPhone(contacts.emergency)}</a></div>
+                                            : null}
                                     </div>
                                 </div>
                                 <HospitalButtons s={s} a={a} />
+                                <button type="button" className="hosp-charges-link" onClick={onOpenInfo}>
+                                    <span className="ic" aria-hidden="true">₹</span>
+                                    <span className="grow"><strong>{t('Room & OPD charges')}</strong><span>{t('See prices before you visit')}</span></span>
+                                    <span aria-hidden="true">›</span>
+                                </button>
                             </> : <div className="pt-empty">{t('Hospital details are not available.')}</div>}
                         </div>
                     </div>
@@ -178,5 +196,16 @@ export function HospitalPanel({ s, a, loaded, active, form, setForm, refs, busy,
                 </div>
             </div>
         </section>
+    );
+}
+
+/** Small "i" button that opens the hospital info & charges page. */
+export function InfoButton({ onClick, label }: { onClick: () => void; label: string }) {
+    return (
+        <button type="button" className="pt-info-btn" onClick={onClick} title={label} aria-label={label}>
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                <circle cx="12" cy="12" r="10" /><path d="M12 16v-4" /><path d="M12 8h.01" />
+            </svg>
+        </button>
     );
 }

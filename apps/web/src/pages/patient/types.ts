@@ -155,5 +155,5 @@ export interface PortalState {
     reasons: string[];
 }
 
-export type TabId = 'overview' | 'profile' | 'family' | 'hospital' | 'campaigns' | 'records';
-export const TABS: TabId[] = ['hospital', 'records', 'family', 'overview', 'profile', 'campaigns'];
+export type TabId = 'overview' | 'profile' | 'family' | 'hospital' | 'info' | 'campaigns' | 'records';
+export const TABS: TabId[] = ['hospital', 'info', 'records', 'family', 'overview', 'profile', 'campaigns'];

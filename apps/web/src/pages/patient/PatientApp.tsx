@@ -10,6 +10,8 @@ import type { PortalActions, RequestForm, ToastType } from './actions';
 import { CampaignsPanel } from './CampaignsPanel';
 import { FamilyPanel } from './FamilyPanel';
 import { effectiveRequestFor, HospitalPanel } from './HospitalPanel';
+import { formatPhone, hospitalContacts } from './hospitalInfo';
+import { InfoPanel } from './InfoPanel';
 import { LangContext, makeT, storedLang, storeLang, translateText, type Lang } from './i18n';
 import { cardCompleteness, needsRequestConfirm, pendingCampCount, splitCamps } from './logic';
 import {
@@ -32,6 +34,7 @@ interface Toast { id: number; message: string; type: ToastType; fading: boolean 
 
 const TAB_BUTTONS: { tab: TabId; label: string; count?: string }[] = [
     { tab: 'hospital', label: 'Appointments', count: 'cntHospital' },
+    { tab: 'info', label: 'Hospital & charges' },
     { tab: 'records', label: 'Health records' },
     { tab: 'family', label: 'My family' },
     { tab: 'overview', label: 'Care reminders', count: 'cntOverview' },
@@ -560,6 +563,8 @@ export function PatientApp() {
         role: hc.family_role === 'Head' ? '👑 Head of family' : '👪 Family member',
     } : { greet: 'Welcome', name: 'Loading…', avatar: '–', uid: 'PAT-····', ageGender: '–', role: '–' };
 
+    const emergencyPhone = hospitalContacts(st.hospital).emergency;
+
     const page = (
         <LangContext.Provider value={t}>
             <a className="pt-skip" href="#patientMain">{t('Skip to patient content')}</a>
@@ -626,12 +631,14 @@ export function PatientApp() {
                         })}
                     </nav>
 
-                    <div className="pt-emergency" role="note"><strong>{t('Need urgent help?')}</strong> {t('For a medical emergency, seek immediate emergency care. Do not wait for a portal reply or callback.')}</div>
+                    <div className="pt-emergency" role="note"><strong>{t('Need urgent help?')}</strong> {t('For a medical emergency, seek immediate emergency care. Do not wait for a portal reply or callback.')}
+                        {emergencyPhone ? <> {t('Hospital emergency (24×7):')} <a href={`tel:${emergencyPhone}`}>{t('🚑')} {formatPhone(emergencyPhone)}</a></> : null}</div>
                     {tab === 'overview' && <OverviewPanel s={st} a={actions} loaded={loaded} active />}
                     {tab === 'profile' && <ProfilePanel s={st} a={actions} active />}
                     {tab === 'family' && <FamilyPanel s={st} a={actions} active />}
                     {tab === 'hospital' && <HospitalPanel s={st} a={actions} loaded={loaded} active form={reqForm} setForm={setReqForm}
-                        refs={{ reqDept: reqDeptRef, reqMsg: reqMsgRef }} busy={reqBusy} onSubmit={() => void submitRequest()} />}
+                        refs={{ reqDept: reqDeptRef, reqMsg: reqMsgRef }} busy={reqBusy} onSubmit={() => void submitRequest()} onOpenInfo={() => showTab('info')} />}
+                    {tab === 'info' && <InfoPanel s={st} active />}
                     {tab === 'campaigns' && <><h2 id="tab-campaigns">{t('Health camps')}</h2><CampaignsPanel s={st} a={actions} loaded={loaded} active /></>}
                     {tab === 'records' && <RecordsPanel s={st} a={actions} loaded={loaded} active busy={recordsBusy} />}
                     <footer className="pt-privacy-footer">{t('Private by default. Record access is checked and logged. Sign out when using a shared device.')}</footer>

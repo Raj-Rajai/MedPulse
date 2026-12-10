@@ -1,7 +1,7 @@
 import { StrictMode, type ReactNode } from 'react';
 import { createRoot } from 'react-dom/client';
 import { installAuthGuard } from './auth-guard';
-import { registerServiceWorker } from './pwa';
+import { installAppFullscreen, registerServiceWorker } from './pwa';
 import { installDatePicker } from './ui/date-picker';
 
 /**
@@ -11,6 +11,7 @@ import { installDatePicker } from './ui/date-picker';
 export function mountPage(render: () => ReactNode, opts: { pwa?: boolean; rootId?: string } = {}): void {
     if (!installAuthGuard()) return;
     if (opts.pwa) registerServiceWorker();
+    installAppFullscreen();
     installDatePicker();
     const el = document.getElementById(opts.rootId || 'root');
     if (!el) throw new Error('Missing #root element');
